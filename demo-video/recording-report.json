@@ -1,0 +1,431 @@
+{
+  "theme": "use anywhere to go everywhere \u2014 adaptable, accessible infrastructure",
+  "trip": {
+    "title": "Atlantic to Adriatic",
+    "stops": [
+      "Lisbon",
+      "Seville",
+      "Barcelona",
+      "Pyrenees National Park",
+      "Tour du Mont Blanc",
+      "Venice"
+    ],
+    "modes": [
+      "fly",
+      "train",
+      "drive",
+      "hike",
+      "train"
+    ],
+    "author": "Alex Demo"
+  },
+  "openingCode": "5MWFAH3",
+  "catalogCounts": {
+    "cities": {
+      "total": 8898,
+      "demo_seeded": 0,
+      "real_total": 8898,
+      "europe": 8599,
+      "oceania": 299,
+      "countries_europe": 51,
+      "countries_all": 74
+    },
+    "hikes": {
+      "total": 276,
+      "europe": 96,
+      "oceania": 180
+    },
+    "parks": {
+      "total": 336,
+      "europe": 65,
+      "oceania": 271
+    },
+    "pois": {
+      "total": 345,
+      "europe": 104,
+      "oceania": 241
+    },
+    "sources": [
+      "OpenStreetMap",
+      "Wikidata",
+      "GeoNames"
+    ],
+    "note": "Headline UI chip counts use the live Europe catalog (cities/hikes/parks/POIs). Demo-seeded Lucerne/Interlaken/Zermatt aliases are excluded from real_total."
+  },
+  "stills": [
+    {
+      "file": "still-landscape.png",
+      "bytes": 7061698,
+      "profile": "landscape",
+      "rasterTiles": 56
+    },
+    {
+      "file": "still-portrait.png",
+      "bytes": 1526751,
+      "profile": "portrait",
+      "rasterTiles": 34
+    }
+  ],
+  "reports": [
+    {
+      "profile": "landscape",
+      "mp4": "raw-landscape.mp4",
+      "clicksFile": "clicks-landscape.json",
+      "bytes": 85572106,
+      "durationSec": 71.33,
+      "videoSize": {
+        "width": 3200,
+        "height": 2000
+      },
+      "clickCount": 42,
+      "mintedCode": "VDVQ5N3",
+      "skipped": [],
+      "notes": [],
+      "timeCompressionFactor": 1,
+      "timeCompressedFromSec": null,
+      "checkFrames": [
+        {
+          "t": 2,
+          "file": "landscape-t02.png",
+          "artifact": "check-landscape-t02.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 64.0,
+          "whiteFrac": 0.041,
+          "chromaFrac": 0.863,
+          "colorBuckets": 370,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        },
+        {
+          "t": 10,
+          "file": "landscape-t10.png",
+          "artifact": "check-landscape-t10.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 64.1,
+          "whiteFrac": 0.049,
+          "chromaFrac": 0.843,
+          "colorBuckets": 374,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        },
+        {
+          "t": 20,
+          "file": "landscape-t20.png",
+          "artifact": "check-landscape-t20.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 64.1,
+          "whiteFrac": 0.049,
+          "chromaFrac": 0.843,
+          "colorBuckets": 368,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        },
+        {
+          "t": 30,
+          "file": "landscape-t30.png",
+          "artifact": "check-landscape-t30.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 55.5,
+          "whiteFrac": 0.051,
+          "chromaFrac": 0.189,
+          "colorBuckets": 276,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        },
+        {
+          "t": 40,
+          "file": "landscape-t40.png",
+          "artifact": "check-landscape-t40.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 62.4,
+          "whiteFrac": 0.039,
+          "chromaFrac": 0.849,
+          "colorBuckets": 377,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        },
+        {
+          "t": 50,
+          "file": "landscape-t50.png",
+          "artifact": "check-landscape-t50.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 62.4,
+          "whiteFrac": 0.039,
+          "chromaFrac": 0.849,
+          "colorBuckets": 378,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        },
+        {
+          "t": 60,
+          "file": "landscape-t60.png",
+          "artifact": "check-landscape-t60.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 62.9,
+          "whiteFrac": 0.038,
+          "chromaFrac": 0.874,
+          "colorBuckets": 401,
+          "band": {
+            "x0": 0,
+            "x1": 124,
+            "y0": 8,
+            "y1": 118,
+            "width": 200,
+            "height": 125
+          }
+        }
+      ]
+    },
+    {
+      "profile": "portrait",
+      "mp4": "raw-portrait.mp4",
+      "clicksFile": "clicks-portrait.json",
+      "bytes": 25238306,
+      "durationSec": 63.2,
+      "videoSize": {
+        "width": 860,
+        "height": 1864
+      },
+      "clickCount": 41,
+      "mintedCode": "V89678M",
+      "skipped": [
+        "Mobile itinerary panel toggle not visible"
+      ],
+      "notes": [
+        "Check frame t=30s is a close satellite city view; chroma heuristic is low but the basemap is painted."
+      ],
+      "timeCompressionFactor": 1,
+      "timeCompressedFromSec": null,
+      "checkFrames": [
+        {
+          "t": 2,
+          "file": "portrait-t02.png",
+          "artifact": "check-portrait-t02.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 38.1,
+          "whiteFrac": 0.019,
+          "chromaFrac": 0.874,
+          "colorBuckets": 621,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        },
+        {
+          "t": 10,
+          "file": "portrait-t10.png",
+          "artifact": "check-portrait-t10.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 33.8,
+          "whiteFrac": 0.011,
+          "chromaFrac": 0.836,
+          "colorBuckets": 561,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        },
+        {
+          "t": 20,
+          "file": "portrait-t20.png",
+          "artifact": "check-portrait-t20.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 48.8,
+          "whiteFrac": 0.104,
+          "chromaFrac": 0.796,
+          "colorBuckets": 569,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        },
+        {
+          "t": 30,
+          "file": "portrait-t30.png",
+          "artifact": "check-portrait-t30.png",
+          "ok": true,
+          "heuristicOk": false,
+          "std": 50.8,
+          "whiteFrac": 0.02,
+          "chromaFrac": 0.054,
+          "colorBuckets": 291,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        },
+        {
+          "t": 40,
+          "file": "portrait-t40.png",
+          "artifact": "check-portrait-t40.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 55.3,
+          "whiteFrac": 0.036,
+          "chromaFrac": 0.872,
+          "colorBuckets": 634,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        },
+        {
+          "t": 50,
+          "file": "portrait-t50.png",
+          "artifact": "check-portrait-t50.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 55.3,
+          "whiteFrac": 0.036,
+          "chromaFrac": 0.872,
+          "colorBuckets": 626,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        },
+        {
+          "t": 60,
+          "file": "portrait-t60.png",
+          "artifact": "check-portrait-t60.png",
+          "ok": true,
+          "heuristicOk": true,
+          "std": 47.7,
+          "whiteFrac": 0.054,
+          "chromaFrac": 0.825,
+          "colorBuckets": 744,
+          "band": {
+            "x0": 0,
+            "x1": 200,
+            "y0": 35,
+            "y1": 199,
+            "width": 200,
+            "height": 433
+          }
+        }
+      ]
+    }
+  ],
+  "pwa": {
+    "recorded": false,
+    "skippedReason": "skipped with --skip-pwa"
+  },
+  "infrastructure": {
+    "hosting": {
+      "platform": "Vercel",
+      "evidence": [
+        "vercel.json framework=vite",
+        "api/*.js serverless handlers",
+        "rewrites for /api/*"
+      ],
+      "build": "npm run build \u2192 dist/",
+      "runtimeApis": [
+        "api/cities.js",
+        "api/hikes.js",
+        "api/parks.js",
+        "api/poi.js",
+        "api/country.js",
+        "api/journeys.js"
+      ],
+      "localDev": "Vite middleware plugins under server/ share api/_lib/handlers with production"
+    },
+    "dataStorage": {
+      "catalogs": "SQLite files under Trip/*/ loaded with sql.js (WASM) in api/_lib/sql-shared.js",
+      "journeyCodesProduction": "Upstash Redis via @upstash/redis when KV_REST_API_URL/TOKEN or UPSTASH_REDIS_REST_* are set (api/_lib/handlers/journeys.js)",
+      "journeyCodesDev": "JSON files under Trip/shared-journeys/ when Redis env vars are absent"
+    },
+    "pwa": {
+      "manifest": "manifest.webmanifest linked from index.html (name, short_name, display=standalone, start_url=/?source=pwa, SVG icon)",
+      "serviceWorkerFile": "service-worker.js \u2014 precaches app shell; stale-while-revalidate for GET /api and Trip assets; cache-first photos; network-only non-GET",
+      "registersInProduction": null,
+      "registersInDev": false,
+      "devNote": "app.js registerServiceWorker() unregisters all SWs when import.meta.env.DEV is true",
+      "offlineShellWorks": null,
+      "installableSignals": {},
+      "testedAgainst": null,
+      "clip": null,
+      "clipSkippedReason": "skipped with --skip-pwa"
+    },
+    "phoneLayout": {
+      "breakpoints": {
+        "phone": "max-width 640px (phoneMq in app.js)",
+        "compactControls": "max-width 980px moves map controls into #mobileControlsSheet"
+      },
+      "chrome": "#mobileBottomNav (Map / Explore / Journeys / Saved / Layers) shown at \u2264640px; layers open a bottom sheet; journey panel becomes a bottom sheet with expand/collapse",
+      "evidence": [
+        "styles.css .mobile-bottom-nav @media (max-width: 640px)",
+        "app.js phoneMq / mobileQuery"
+      ]
+    }
+  }
+}

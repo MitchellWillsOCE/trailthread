@@ -1,0 +1,269 @@
+{
+  "profile": "landscape",
+  "viewport": {
+    "width": 1600,
+    "height": 1000
+  },
+  "deviceScaleFactor": 2,
+  "videoPixels": {
+    "width": 3200,
+    "height": 2000
+  },
+  "durationSec": 71.33,
+  "mintedCode": "VDVQ5N3",
+  "clicks": [
+    {
+      "t": 3.05,
+      "x": 0,
+      "y": 0,
+      "label": "Opening: finished Atlantic-to-Adriatic route across Europe"
+    },
+    {
+      "t": 7.55,
+      "x": 516,
+      "y": 774,
+      "label": "Explore the Europe catalog"
+    },
+    {
+      "t": 10.53,
+      "x": 0,
+      "y": 0,
+      "label": "Europe overview — catalog density"
+    },
+    {
+      "t": 11.44,
+      "x": 0,
+      "y": 0,
+      "label": "Open map layer controls"
+    },
+    {
+      "t": 12,
+      "x": 2425,
+      "y": 718,
+      "label": "Hide cities"
+    },
+    {
+      "t": 12.85,
+      "x": 2821,
+      "y": 718,
+      "label": "Hide trails"
+    },
+    {
+      "t": 13.69,
+      "x": 2623,
+      "y": 718,
+      "label": "Hide parks"
+    },
+    {
+      "t": 14.55,
+      "x": 3019,
+      "y": 718,
+      "label": "Hide landmarks"
+    },
+    {
+      "t": 15.5,
+      "x": 2425,
+      "y": 718,
+      "label": "Show cities layer"
+    },
+    {
+      "t": 16.75,
+      "x": 2821,
+      "y": 718,
+      "label": "Show hiking trails layer"
+    },
+    {
+      "t": 18.01,
+      "x": 2623,
+      "y": 718,
+      "label": "Show national parks layer"
+    },
+    {
+      "t": 19.34,
+      "x": 3019,
+      "y": 718,
+      "label": "Show points of interest layer"
+    },
+    {
+      "t": 22.14,
+      "x": 0,
+      "y": 0,
+      "label": "Zoom in — cities, parks, trails, landmarks together"
+    },
+    {
+      "t": 24.05,
+      "x": 358,
+      "y": 395,
+      "label": "Open Barcelona city details"
+    },
+    {
+      "t": 27.16,
+      "x": 0,
+      "y": 0,
+      "label": "Close city details"
+    },
+    {
+      "t": 28.64,
+      "x": 358,
+      "y": 395,
+      "label": "Open Spain country dossier"
+    },
+    {
+      "t": 31.23,
+      "x": 0,
+      "y": 0,
+      "label": "Close country dossier"
+    },
+    {
+      "t": 32.09,
+      "x": 358,
+      "y": 659,
+      "label": "Open journeys"
+    },
+    {
+      "t": 32.85,
+      "x": 1862,
+      "y": 390,
+      "label": "Open journey builder"
+    },
+    {
+      "t": 34.02,
+      "x": 2752,
+      "y": 906,
+      "label": "Open journey details"
+    },
+    {
+      "t": 34.88,
+      "x": 0,
+      "y": 0,
+      "label": "Filled journey details (Alex Demo)"
+    },
+    {
+      "t": 36.9,
+      "x": 2752,
+      "y": 1347,
+      "label": "Add stop: Lisbon"
+    },
+    {
+      "t": 39.02,
+      "x": 2752,
+      "y": 1355,
+      "label": "Add stop: Seville"
+    },
+    {
+      "t": 41.16,
+      "x": 2752,
+      "y": 1355,
+      "label": "Add stop: Barcelona"
+    },
+    {
+      "t": 43.28,
+      "x": 2752,
+      "y": 1355,
+      "label": "Add stop: Pyrenees National Park"
+    },
+    {
+      "t": 45.44,
+      "x": 2752,
+      "y": 1355,
+      "label": "Add stop: Tour du Mont Blanc"
+    },
+    {
+      "t": 47.54,
+      "x": 2752,
+      "y": 1355,
+      "label": "Add stop: Venice"
+    },
+    {
+      "t": 48.86,
+      "x": 2521,
+      "y": 1637,
+      "label": "Set leg to fly"
+    },
+    {
+      "t": 49.73,
+      "x": 2521,
+      "y": 933,
+      "label": "Set leg to train"
+    },
+    {
+      "t": 50.64,
+      "x": 2521,
+      "y": 1255,
+      "label": "Set leg to drive"
+    },
+    {
+      "t": 51.59,
+      "x": 2521,
+      "y": 1577,
+      "label": "Set leg to hike"
+    },
+    {
+      "t": 52.46,
+      "x": 2521,
+      "y": 1315,
+      "label": "Set leg to train"
+    },
+    {
+      "t": 53.95,
+      "x": 2949,
+      "y": 1793,
+      "label": "Create shareable journey code"
+    },
+    {
+      "t": 55.19,
+      "x": 0,
+      "y": 0,
+      "label": "Share code ready: VDVQ5N3"
+    },
+    {
+      "t": 57.05,
+      "x": 2542,
+      "y": 1608,
+      "label": "Open shared journey on the map"
+    },
+    {
+      "t": 57.66,
+      "x": 0,
+      "y": 0,
+      "label": "Route with fly / train / drive / hike legs"
+    },
+    {
+      "t": 60.4,
+      "x": 243,
+      "y": 342,
+      "label": "Show day-by-day itinerary"
+    },
+    {
+      "t": 62.14,
+      "x": 358,
+      "y": 630,
+      "label": "Open journeys"
+    },
+    {
+      "t": 62.62,
+      "x": 358,
+      "y": 659,
+      "label": "Open journeys library"
+    },
+    {
+      "t": 64.08,
+      "x": 0,
+      "y": 0,
+      "label": "Enter share code VDVQ5N3"
+    },
+    {
+      "t": 65.23,
+      "x": 2253,
+      "y": 390,
+      "label": "Open journey from share code"
+    },
+    {
+      "t": 67.79,
+      "x": 0,
+      "y": 0,
+      "label": "End on full shared Europe route — plan together"
+    }
+  ],
+  "timeCompressionFactor": 1
+}

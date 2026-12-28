@@ -236,12 +236,18 @@ export function buildJourneyGeojson(journey) {
       i += 1;
       coords.push([stops[i].lng, stops[i].lat]);
     }
+    const dest = stops[i];
+    const origin = stops[Math.max(0, i - (coords.length - 1))];
+    const properties = {
+      name: `${origin?.name || "Start"} to ${dest?.name || "Stop"}`,
+      mode: legMode,
+      legIndex: segments.length,
+    };
+    if (dest?.transitRouteId) properties.transitRouteId = dest.transitRouteId;
+    if (dest?.ferryRouteId) properties.ferryRouteId = dest.ferryRouteId;
     segments.push({
       type: "Feature",
-      properties: {
-        name: `${journey.title || "Journey"} — ${legMode}`,
-        mode: legMode,
-      },
+      properties,
       geometry: { type: "LineString", coordinates: coords },
     });
   }

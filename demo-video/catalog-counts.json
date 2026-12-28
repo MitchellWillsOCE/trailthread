@@ -1,0 +1,32 @@
+{
+  "cities": {
+    "total": 8898,
+    "demo_seeded": 0,
+    "real_total": 8898,
+    "europe": 8599,
+    "oceania": 299,
+    "countries_europe": 51,
+    "countries_all": 74
+  },
+  "hikes": {
+    "total": 276,
+    "europe": 96,
+    "oceania": 180
+  },
+  "parks": {
+    "total": 336,
+    "europe": 65,
+    "oceania": 271
+  },
+  "pois": {
+    "total": 345,
+    "europe": 104,
+    "oceania": 241
+  },
+  "sources": [
+    "OpenStreetMap",
+    "Wikidata",
+    "GeoNames"
+  ],
+  "note": "Headline UI chip counts use the live Europe catalog (cities/hikes/parks/POIs). Demo-seeded Lucerne/Interlaken/Zermatt aliases are excluded from real_total."
+}

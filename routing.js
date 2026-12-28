@@ -287,7 +287,9 @@ export async function snapLineCoordinates(coords, mode, options = {}) {
     return coords;
   }
 
-  if (mode === "train" && options.osmTransit) {
+  if (mode === "train") {
+    // Catalog rail geometry is already applied. A planned train leg stays on
+    // its stored coordinates instead of being snapped onto the road network.
     return coords;
   }
 
@@ -369,7 +371,8 @@ export async function enrichLineFeature(feature) {
 
 export function lineFeatureKey(feature) {
   const props = feature?.properties || {};
-  return `${props.name || ""}:${props.mode || "drive"}`;
+  const leg = props.legIndex != null ? `:${props.legIndex}` : "";
+  return `${props.name || ""}:${props.mode || "drive"}${leg}`;
 }
 
 async function mapWithConcurrency(items, mapper, concurrency = 4) {
