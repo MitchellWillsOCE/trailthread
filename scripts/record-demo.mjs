@@ -187,10 +187,28 @@ function installMapHook() {
       set(v) { current = v; try { hook(); } catch (_) {} }
     });
   }
+  // Recording-only: as soon as basemap chips exist, prefer satellite so the
+  // video never sits on a blank MapLibre canvas between navigations.
+  const preferSatellite = () => {
+    const btn = document.querySelector('button[data-basemap="satellite"]');
+    const map = document.getElementById("map");
+    if (!btn || !map) return;
+    if (!map.classList.contains("basemap-satellite")) btn.click();
+  };
+  const obs = new MutationObserver(() => preferSatellite());
+  const start = () => {
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+    preferSatellite();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();`;
 }
 
 async function preparePage(page) {
+  // Recording-only CSS: Playwright's video compositor often drops Leaflet <img>
+  // tiles that use CSS filters / opacity transitions — strip those so the map
+  // actually appears in the webm (screenshots already worked without this).
   await page.addStyleTag({
     content: `
       vite-error-overlay, .vite-error-overlay,
@@ -199,11 +217,22 @@ async function preparePage(page) {
       .toast, .error-toast, .app-toast, [data-toast] {
         display: none !important; opacity: 0 !important; pointer-events: none !important;
       }
-      html, body, #layoutRoot, #map, .map-stage {
-        width: 100% !important; height: 100% !important;
-        min-height: 100% !important; max-height: 100% !important;
+      /* Do NOT force height:100% on #layoutRoot/#map — that collapses the flex
+         layout to ~0px in Playwright and leaves only the body gradient. */
+      #map .leaflet-tile,
+      #map.basemap-satellite .leaflet-tile-pane .leaflet-tile,
+      #map.basemap-terrain .leaflet-tile-pane .leaflet-tile,
+      #map.basemap-voyager .leaflet-tile-pane .leaflet-tile,
+      #map.basemap-streets .leaflet-tile-pane .leaflet-tile,
+      #map.basemap-light .leaflet-tile-pane .leaflet-tile,
+      #map.basemap-dark .leaflet-tile-pane .leaflet-tile {
+        filter: none !important;
+        transition: none !important;
+        opacity: 1 !important;
       }
-      body { margin: 0 !important; overflow: hidden !important; }
+      #map.basemap-transitioning .leaflet-tile-pane {
+        opacity: 1 !important;
+      }
     `,
   });
 }
@@ -212,49 +241,112 @@ async function waitForMap(page, timeout = 25000) {
   await page.waitForFunction(() => Boolean(window.__ttMap), null, { timeout });
 }
 
-async function waitForTiles(page, { minMs = 250, maxMs = 2200 } = {}) {
+/** Count loaded Leaflet raster tile images currently in the DOM. */
+async function countLoadedTiles(page) {
+  return page.evaluate(
+    () =>
+      [...document.querySelectorAll(".leaflet-tile-container img")].filter(
+        (img) => img.complete && img.naturalWidth > 0
+      ).length
+  );
+}
+
+/**
+ * Wait until the active basemap has painted.
+ * For raster layers: Leaflet 'load' + no pending tile images + min loaded count.
+ * For vector (MapLibre): gl 'idle' (fallback only — recordings prefer raster).
+ */
+async function waitForTiles(page, { minMs = 400, maxMs = 12000, minTiles = 6 } = {}) {
   const start = Date.now();
   await sleep(minMs);
   try {
-    await page.evaluate(async () => {
-      const map = window.__ttMap;
-      if (!map) return;
-      let gl = null;
-      map.eachLayer((layer) => {
-        if (gl) return;
-        if (typeof layer.getMaplibreMap === "function") gl = layer.getMaplibreMap();
-        else if (layer._glMap) gl = layer._glMap;
-      });
-      if (gl) {
-        await new Promise((resolve) => {
-          gl.once("idle", resolve);
-          setTimeout(resolve, 1800);
+    await page.evaluate(
+      async ({ maxWait, minTiles: need }) => {
+        const map = window.__ttMap;
+        if (!map) return;
+        const deadline = Date.now() + maxWait;
+
+        // Prefer waiting on raster tile layers (Esri / OpenTopoMap).
+        const rasterLayers = [];
+        map.eachLayer((layer) => {
+          if (layer instanceof L.TileLayer && typeof layer.on === "function") {
+            rasterLayers.push(layer);
+          }
         });
-      }
-      const pending = [...document.querySelectorAll(".leaflet-tile-container img")].filter(
-        (img) => !img.complete || img.naturalWidth === 0
-      );
-      if (pending.length) {
-        await Promise.all(
-          pending.map(
-            (img) =>
-              new Promise((resolve) => {
-                if (img.complete && img.naturalWidth) return resolve();
-                img.addEventListener("load", resolve, { once: true });
-                img.addEventListener("error", resolve, { once: true });
-                setTimeout(resolve, 1500);
-              })
-          )
+
+        if (rasterLayers.length) {
+          await Promise.all(
+            rasterLayers.map(
+              (layer) =>
+                new Promise((resolve) => {
+                  let done = false;
+                  const finish = () => {
+                    if (done) return;
+                    done = true;
+                    resolve();
+                  };
+                  layer.once("load", finish);
+                  // If already idle, 'load' may have fired — poll images.
+                  const poll = () => {
+                    const pending = [...document.querySelectorAll(".leaflet-tile-container img")].filter(
+                      (img) => !img.complete || img.naturalWidth === 0
+                    );
+                    const good = [...document.querySelectorAll(".leaflet-tile-container img")].filter(
+                      (img) => img.complete && img.naturalWidth > 0
+                    );
+                    if (pending.length === 0 && good.length >= need) finish();
+                    else if (Date.now() > deadline) finish();
+                    else setTimeout(poll, 120);
+                  };
+                  poll();
+                  setTimeout(finish, Math.max(500, deadline - Date.now()));
+                })
+            )
+          );
+        } else {
+          // Vector basemap fallback
+          let gl = null;
+          map.eachLayer((layer) => {
+            if (gl) return;
+            if (typeof layer.getMaplibreMap === "function") gl = layer.getMaplibreMap();
+            else if (layer._glMap) gl = layer._glMap;
+          });
+          if (gl) {
+            await new Promise((resolve) => {
+              gl.once("idle", resolve);
+              setTimeout(resolve, Math.min(2500, Math.max(400, deadline - Date.now())));
+            });
+          }
+        }
+
+        // Drain any still-loading tile images.
+        const pending = [...document.querySelectorAll(".leaflet-tile-container img")].filter(
+          (img) => !img.complete || img.naturalWidth === 0
         );
-      }
-    });
+        if (pending.length) {
+          await Promise.all(
+            pending.map(
+              (img) =>
+                new Promise((resolve) => {
+                  if (img.complete && img.naturalWidth) return resolve();
+                  img.addEventListener("load", resolve, { once: true });
+                  img.addEventListener("error", resolve, { once: true });
+                  setTimeout(resolve, 2000);
+                })
+            )
+          );
+        }
+      },
+      { maxWait: Math.max(500, maxMs - (Date.now() - start)), minTiles }
+    );
   } catch {
-    // keep going
+    // keep going — caller may assert tile count
   }
-  if (Date.now() - start > maxMs) return;
+  // Brief settle so the video compositor catches the painted tiles.
+  await sleep(350);
 }
 
-async function flyTo(page, center, zoom, duration = 0.75) {
+async function flyTo(page, center, zoom, duration = 0.9) {
   await page.evaluate(
     ({ center, zoom, duration }) => {
       const map = window.__ttMap;
@@ -272,8 +364,63 @@ async function flyTo(page, center, zoom, duration = 0.75) {
     },
     { center, zoom, duration }
   );
-  await sleep(duration * 1000 + 500);
-  await waitForTiles(page);
+  await sleep(duration * 1000 + 450);
+  await waitForTiles(page, { minMs: 300, maxMs: 10000, minTiles: 6 });
+}
+
+/**
+ * Force Esri satellite (raster) so Playwright video captures real map tiles.
+ * MapLibre vector canvases are unreliable in headless recordings on this VM.
+ */
+async function ensureRasterBasemap(page, { minTiles = 8 } = {}) {
+  // Prefer DOM clicks over nav waits — mobile layers sheet can hang for tens of seconds.
+  await page.evaluate(() => {
+    const drawer = document.getElementById("mapControlsDrawer");
+    if (drawer) drawer.open = true;
+    // Reveal mobile controls sheet body if present
+    const sheet = document.getElementById("mobileControlsSheet");
+    if (sheet) {
+      sheet.hidden = false;
+      sheet.classList.add("open", "is-open");
+    }
+    document.querySelector('button[data-basemap="satellite"]')?.click();
+  });
+  await page
+    .waitForFunction(
+      () => document.getElementById("map")?.classList.contains("basemap-satellite"),
+      null,
+      { timeout: 5000 }
+    )
+    .catch(() => {});
+  await waitForTiles(page, { minMs: 400, maxMs: 8000, minTiles });
+  let tiles = await countLoadedTiles(page);
+  if (tiles < minTiles) {
+    await page.evaluate(() => document.querySelector('button[data-basemap="terrain"]')?.click());
+    await page
+      .waitForFunction(
+        () => document.getElementById("map")?.classList.contains("basemap-terrain"),
+        null,
+        { timeout: 4000 }
+      )
+      .catch(() => {});
+    await waitForTiles(page, { minMs: 400, maxMs: 8000, minTiles });
+    tiles = await countLoadedTiles(page);
+  }
+  await page.evaluate(() => {
+    const drawer = document.getElementById("mapControlsDrawer");
+    if (drawer) drawer.open = false;
+    const sheet = document.getElementById("mobileControlsSheet");
+    if (sheet) {
+      sheet.hidden = true;
+      sheet.classList.remove("open", "is-open");
+    }
+    document.querySelectorAll("[data-mobile-sheet-close]").forEach((el) => el.click());
+    try {
+      window.__ttMap?.invalidateSize(true);
+    } catch (_) {}
+  });
+  await sleep(150);
+  return tiles;
 }
 
 function makeClickTracker(profile) {
@@ -292,7 +439,7 @@ function makeClickTracker(profile) {
     async click(page, locator, label, options = {}) {
       const target = typeof locator === "string" ? page.locator(locator).first() : locator;
       await target.waitFor({ state: "attached", timeout: options.timeout ?? 15000 });
-      await sleep(options.prePause ?? 280);
+      await sleep(options.prePause ?? 400);
       // Prefer scrolling into view inside overlay panels
       try {
         await target.scrollIntoViewIfNeeded();
@@ -305,7 +452,7 @@ function makeClickTracker(profile) {
         const t = Number(((Date.now() - t0) / 1000).toFixed(2));
         clicks.push({ t, x: 0, y: 0, label });
         await target.evaluate((el) => el.click());
-        await sleep(options.postPause ?? 280);
+        await sleep(options.postPause ?? 400);
         return { t, x: 0, y: 0, label };
       }
       const x = Math.round((box.x + box.width / 2) * scale);
@@ -313,17 +460,17 @@ function makeClickTracker(profile) {
       const t = Number(((Date.now() - t0) / 1000).toFixed(2));
       clicks.push({ t, x, y, label });
       try {
-        await target.click({ timeout: 8000, force: true });
+        await target.click({ timeout: 6000, force: true });
       } catch {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       }
-      await sleep(options.postPause ?? 280);
+      await sleep(options.postPause ?? 400);
       return { t, x, y, label };
     },
   };
 }
 
-async function humanType(page, selector, text, { delay = 18 } = {}) {
+async function humanType(page, selector, text, { delay = 32 } = {}) {
   const input = page.locator(selector).first();
   await input.waitFor({ state: "attached", timeout: 10000 });
   try {
@@ -384,16 +531,23 @@ async function dismissWelcome(page, tracker) {
 
 async function openMapControls(page, tracker, profile) {
   if (profile.isMobile) {
-    await tracker.click(page, '#mobileBottomNav [data-nav="layers"]', "Open map layers");
-    await page.locator("#mobileControlsSheet:not([hidden]), #mobileControlsBody").waitFor({ timeout: 8000 }).catch(() => {});
-    await sleep(400);
+    await page.evaluate(() => {
+      document.querySelector('#mobileBottomNav [data-nav="layers"]')?.click();
+      const sheet = document.getElementById("mobileControlsSheet");
+      if (sheet) {
+        sheet.hidden = false;
+        sheet.classList.add("open", "is-open");
+      }
+    });
+    tracker.mark("Open map layers");
+    await sleep(350);
     return;
   }
   await page.evaluate(() => {
     const drawer = document.getElementById("mapControlsDrawer");
     if (drawer) drawer.open = true;
   });
-  await sleep(350);
+  await sleep(300);
   tracker.mark("Open map layer controls");
 }
 
@@ -441,17 +595,19 @@ async function openJourneysOverlay(page, tracker, profile) {
       "[data-country-close], [data-place-story-close], [data-hike-story-close], [data-mobile-sheet-close]"
     ).forEach((el) => el.click());
   });
-  await sleep(150);
+  await sleep(100);
 
   if (profile.isMobile) {
     await tracker.click(page, '#mobileBottomNav [data-nav="journeys"]', "Open journeys", {
-      prePause: 250,
-      postPause: 250,
+      prePause: 200,
+      postPause: 200,
+      timeout: 5000,
     });
   } else {
     await tracker.click(page, "#openJourneysMenuButton", "Open journeys", {
-      prePause: 250,
-      postPause: 250,
+      prePause: 200,
+      postPause: 200,
+      timeout: 5000,
     });
   }
 
@@ -463,9 +619,13 @@ async function openJourneysOverlay(page, tracker, profile) {
     // Active journey makes the button deselect first — second click opens library
     if (!profile.isMobile) {
       await tracker.click(page, "#openJourneysMenuButton", "Open journeys library", {
-        prePause: 200,
-        postPause: 200,
+        prePause: 150,
+        postPause: 150,
+        timeout: 4000,
       });
+    } else {
+      await page.locator('#mobileBottomNav [data-nav="journeys"]').click({ force: true }).catch(() => {});
+      await sleep(200);
     }
     visible = await page.evaluate(() => {
       const el = document.getElementById("tripOverlay");
@@ -482,8 +642,8 @@ async function openJourneysOverlay(page, tracker, profile) {
     });
     tracker.mark("Force-open journeys overlay");
   }
-  await page.locator("#openJourneyBuilderBtn").waitFor({ state: "attached", timeout: 4000 });
-  await sleep(250);
+  await page.locator("#openJourneyBuilderBtn").waitFor({ state: "attached", timeout: 3000 }).catch(() => {});
+  await sleep(150);
 }
 
 async function addBuilderStop(page, tracker, stop) {
@@ -572,6 +732,12 @@ async function runWalkthrough(page, profile, openingCode) {
   });
   await preparePage(page);
   await waitForMap(page);
+  // Switch basemap immediately so early video frames aren't MapLibre-blank
+  await page.evaluate(() => {
+    const drawer = document.getElementById("mapControlsDrawer");
+    if (drawer) drawer.open = true;
+    document.querySelector('button[data-basemap="satellite"]')?.click();
+  });
   await page.waitForFunction(
     () => {
       const title = document.getElementById("tripTitle")?.textContent || "";
@@ -580,121 +746,132 @@ async function runWalkthrough(page, profile, openingCode) {
     null,
     { timeout: 25000 }
   );
-  await waitForTiles(page, { minMs: 1100 });
-  if (!profile.isMobile) await collapsePanel(page);
   await page.locator("#mapHintDismiss").click({ force: true }).catch(() => {});
-  // Show the finished multi-country route across Europe (flyTo is safer than fitBounds with MapLibre)
-  await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.05);
-  // Raster basemap so the recording isn't a blank MapLibre canvas
+  const openTiles = await ensureRasterBasemap(page);
+  notes.push(`Opening raster tiles: ${openTiles}`);
+  if (!profile.isMobile) await collapsePanel(page);
+  else {
+    await page.locator('#mobileBottomNav [data-nav="map"]').click({ force: true }).catch(() => {});
+    await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
+  }
+  await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.1);
   await page.evaluate(() => {
-    const drawer = document.getElementById("mapControlsDrawer");
-    if (drawer) drawer.open = true;
-    document.querySelector('button[data-basemap="satellite"]')?.click();
-  });
-  await sleep(500);
-  await page.evaluate(() => {
-    const drawer = document.getElementById("mapControlsDrawer");
-    if (drawer) drawer.open = false;
-    document.getElementById("collapsePanelButton")?.click();
-    document.querySelector('#mobileBottomNav [data-nav="map"]')?.click();
     try {
       window.__ttMap?.setView([44.8, 3.5], 4.6, { animate: false });
+      window.__ttMap?.invalidateSize(true);
     } catch (_) {}
   });
-  await sleep(900);
+  await waitForTiles(page, { minMs: 800, maxMs: 12000, minTiles: 8 });
   tracker.mark("Opening: finished Atlantic-to-Adriatic route across Europe");
-  await sleep(3000);
+  await sleep(profile.isMobile ? 2000 : 2800);
 
   // ——— 2. Europe overview — catalog density ———
   await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await preparePage(page);
   await waitForMap(page);
   await dismissWelcome(page, tracker);
-  await page.evaluate(() => {
-    const drawer = document.getElementById("mapControlsDrawer");
-    if (drawer) drawer.open = true;
-    document.querySelector('button[data-basemap="satellite"]')?.click();
-  });
-  await sleep(400);
-  await page.evaluate(() => {
-    const drawer = document.getElementById("mapControlsDrawer");
-    if (drawer) drawer.open = false;
-  });
   await page.locator("#mapHintDismiss").click({ force: true }).catch(() => {});
-  await flyTo(page, EUROPE.center, EUROPE.zoom, 0.7);
+  await ensureRasterBasemap(page);
+  await flyTo(page, EUROPE.center, EUROPE.zoom, 0.85);
   tracker.mark("Europe overview — catalog density");
-  await sleep(500);
+  await sleep(600);
 
   await openMapControls(page, tracker, profile);
   await setLayer(page, tracker, "exploreCitiesChip", false, "Hide cities");
   await setLayer(page, tracker, "exploreHikesChip", false, "Hide trails");
   await setLayer(page, tracker, "exploreParksChip", false, "Hide parks");
   await setLayer(page, tracker, "explorePoisChip", false, "Hide landmarks");
-  await sleep(200);
+  await sleep(120);
   await setLayer(page, tracker, "exploreCitiesChip", true, "Show cities layer");
-  await sleep(450);
+  await sleep(profile.isMobile ? 280 : 400);
   await setLayer(page, tracker, "exploreHikesChip", true, "Show hiking trails layer");
-  await sleep(400);
+  await sleep(profile.isMobile ? 250 : 350);
   await setLayer(page, tracker, "exploreParksChip", true, "Show national parks layer");
-  await sleep(400);
+  await sleep(profile.isMobile ? 250 : 350);
   await setLayer(page, tracker, "explorePoisChip", true, "Show points of interest layer");
-  await sleep(450);
+  await sleep(profile.isMobile ? 300 : 400);
   await closeMapControls(page, profile);
   await flyTo(page, DENSE_VIEW.center, DENSE_VIEW.zoom, 0.85);
   tracker.mark("Zoom in — cities, parks, trails, landmarks together");
   await sleep(500);
 
-  // ——— 3. Search a place + city details ———
-  if (profile.isMobile) {
-    const iconBtn = page.locator("#citySearchIconButton");
-    if (await iconBtn.isVisible().catch(() => false)) {
-      await tracker.click(page, iconBtn, "Open search", { prePause: 200, postPause: 200 });
+  // ——— 3–4. Search + city details + country dossier (hard-capped) ———
+  await page.evaluate(() => {
+    const sheet = document.getElementById("mobileControlsSheet");
+    if (sheet) {
+      sheet.hidden = true;
+      sheet.classList.remove("open", "is-open");
     }
-  }
-  await humanType(page, "#citySearchInput", "Barcelona", { delay: 18 });
-  await sleep(450);
-  const cityOpt = page.locator("#citySearchResults .city-search__option").filter({ hasText: /Barcelona/i }).first();
-  if (await cityOpt.count()) {
-    await tracker.click(page, cityOpt, "Open Barcelona city details", { prePause: 220, postPause: 180 });
-    await sleep(1000);
+    document.querySelectorAll("[data-mobile-sheet-close]").forEach((el) => el.click());
+  });
+  const searchBudgetMs = profile.isMobile ? 18000 : 28000;
+  const searchStarted = Date.now();
+  try {
+    if (profile.isMobile) {
+      const iconBtn = page.locator("#citySearchIconButton");
+      if (await iconBtn.isVisible().catch(() => false)) {
+        await tracker.click(page, iconBtn, "Open search", { prePause: 150, postPause: 150, timeout: 4000 });
+      }
+    }
+    await humanType(page, "#citySearchInput", "Barcelona", { delay: profile.isMobile ? 20 : 28 });
+    await sleep(profile.isMobile ? 350 : 500);
+    const cityOpt = page.locator("#citySearchResults .city-search__option").filter({ hasText: /Barcelona/i }).first();
+    await cityOpt.waitFor({ state: "visible", timeout: 4000 });
+    await tracker.click(page, cityOpt, "Open Barcelona city details", {
+      prePause: 180,
+      postPause: 180,
+      timeout: 5000,
+    });
+    await sleep(profile.isMobile ? 600 : 900);
     await page.evaluate(() => {
       document.querySelectorAll("[data-place-story-close]").forEach((el) => el.click());
     });
     tracker.mark("Close city details");
-    await sleep(250);
-  } else {
-    skipped.push("Barcelona search returned no results");
-  }
+    await sleep(200);
 
-  // ——— 4. Country dossier ———
-  await humanType(page, "#citySearchInput", "Spain", { delay: 18 });
-  await sleep(400);
-  const countryOpt = page
-    .locator("#citySearchResults .city-search__option")
-    .filter({ hasText: /COUNTRY|Country/i })
-    .first();
-  if (await countryOpt.count()) {
-    await tracker.click(page, countryOpt, "Open Spain country dossier", { prePause: 220, postPause: 180 });
-    await sleep(1100);
-    const dossierOk = await page.evaluate(() => {
-      const el = document.getElementById("countryDossier");
-      return Boolean(el && !el.hidden && el.classList.contains("is-open"));
-    });
-    if (!dossierOk) skipped.push("Country dossier did not open for Spain");
+    if (Date.now() - searchStarted < searchBudgetMs - 5000) {
+      await humanType(page, "#citySearchInput", "Spain", { delay: profile.isMobile ? 20 : 28 });
+      await sleep(profile.isMobile ? 300 : 450);
+      const countryOpt = page
+        .locator("#citySearchResults .city-search__option")
+        .filter({ hasText: /COUNTRY|Country/i })
+        .first();
+      await countryOpt.waitFor({ state: "visible", timeout: 4000 });
+      await tracker.click(page, countryOpt, "Open Spain country dossier", {
+        prePause: 180,
+        postPause: 180,
+        timeout: 5000,
+      });
+      await sleep(profile.isMobile ? 600 : 900);
+      const dossierOk = await page.evaluate(() => {
+        const el = document.getElementById("countryDossier");
+        return Boolean(el && !el.hidden && el.classList.contains("is-open"));
+      });
+      if (!dossierOk) skipped.push("Country dossier did not open for Spain");
+      await page.evaluate(() => {
+        document.querySelectorAll("[data-country-close]").forEach((el) => el.click());
+      });
+      tracker.mark("Close country dossier");
+      await sleep(200);
+    } else {
+      skipped.push("Skipped country dossier to keep pacing");
+    }
+  } catch (err) {
+    skipped.push(`Search/city/country skipped: ${err.message}`);
     await page.evaluate(() => {
-      document.querySelectorAll("[data-country-close]").forEach((el) => el.click());
+      document.querySelectorAll("[data-place-story-close], [data-country-close]").forEach((el) => el.click());
     });
-    tracker.mark("Close country dossier");
-    await sleep(250);
-  } else {
-    skipped.push("Spain country result missing from search");
   }
 
   // Clear search
-  const clearSearch = page.locator("#citySearchClear");
-  if (await clearSearch.isVisible().catch(() => false)) {
-    await clearSearch.click({ force: true }).catch(() => {});
-  }
+  await page.locator("#citySearchClear").click({ force: true }).catch(() => {});
+  await page.evaluate(() => {
+    const input = document.getElementById("citySearchInput");
+    if (input) {
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
 
   // ——— 5. Build multi-country trip (park + hike) ———
   await openJourneysOverlay(page, tracker, profile);
@@ -763,16 +940,17 @@ async function runWalkthrough(page, profile, openingCode) {
       null,
       { timeout: 20000 }
     ).catch(() => {});
-    await waitForTiles(page, { minMs: 1000 });
+    await ensureRasterBasemap(page);
     tracker.mark("Route with fly / train / drive / hike legs");
     if (!profile.isMobile) {
       await page.locator('.hud-nav-item[data-view="map"]').click({ force: true }).catch(() => {});
       await collapsePanel(page);
     } else {
       await page.locator('#mobileBottomNav [data-nav="map"]').click({ force: true }).catch(() => {});
+      await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
     }
     await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.05);
-    await sleep(600);
+    await sleep(700);
   } else {
     skipped.push("Open minted journey button not available");
   }
@@ -811,8 +989,8 @@ async function runWalkthrough(page, profile, openingCode) {
     await page.locator("#journeyCodeForm").evaluate((form) => form.requestSubmit());
     tracker.mark("Submit share code form");
   }
-  await sleep(800);
-  await waitForTiles(page, { minMs: 900 });
+  await sleep(700);
+  await ensureRasterBasemap(page);
 
   // End on full route
   if (!profile.isMobile) {
@@ -820,10 +998,11 @@ async function runWalkthrough(page, profile, openingCode) {
     await collapsePanel(page);
   } else {
     await page.locator('#mobileBottomNav [data-nav="map"]').click({ force: true }).catch(() => {});
+    await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
   }
   await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.05);
   tracker.mark("End on full shared Europe route — plan together");
-  await sleep(1200);
+  await sleep(1400);
 
   return {
     clicks: tracker.clicks,
@@ -835,8 +1014,8 @@ async function runWalkthrough(page, profile, openingCode) {
   };
 }
 
-async function convertWebmToMp4(webmPath, mp4Path) {
-  // Probe input size; if CSS-sized, upscale to device pixels so landscape is 3200×2000.
+async function convertWebmToMp4(webmPath, mp4Path, { targetWidth, targetHeight } = {}) {
+  // Probe input size; upscale only if recorded at CSS viewport.
   let iw = 0;
   let ih = 0;
   try {
@@ -853,15 +1032,126 @@ async function convertWebmToMp4(webmPath, mp4Path) {
   }
 
   const args = ["-y", "-i", webmPath];
-  // If Playwright letterboxed/recorded at CSS pixels, scale to target device pixels.
-  // Detect by matching known CSS viewports.
-  if (iw === 1600 && ih === 1000) {
-    args.push("-vf", "scale=3200:2000:flags=lanczos");
-  } else if (iw === 430 && ih === 932) {
-    args.push("-vf", "scale=860:1864:flags=lanczos");
+  const tw = targetWidth || (iw === 1600 ? 3200 : iw === 430 ? 860 : 0);
+  const th = targetHeight || (ih === 1000 ? 2000 : ih === 932 ? 1864 : 0);
+  if (tw && th && (iw !== tw || ih !== th)) {
+    args.push("-vf", `scale=${tw}:${th}:flags=lanczos`);
   }
   args.push("-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30", mp4Path);
   execFileSync("ffmpeg", args, { stdio: "inherit" });
+}
+
+/**
+ * Mild speed-up only (≤1.3×). Prefer cutting waits in the script over compressing.
+ * Returns { durationSec, timeCompressionFactor, timeCompressedFromSec }.
+ */
+function maybeTimeCompress(mp4Path, { maxSec = 80, maxFactor = 1.3 } = {}) {
+  const dur = Number(
+    execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", mp4Path],
+      { encoding: "utf8" }
+    ).trim()
+  );
+  if (!(dur > maxSec)) {
+    return { durationSec: Number(dur.toFixed(2)), timeCompressionFactor: 1, timeCompressedFromSec: null };
+  }
+  const factor = Math.min(maxFactor, dur / maxSec);
+  if (factor <= 1.01) {
+    return { durationSec: Number(dur.toFixed(2)), timeCompressionFactor: 1, timeCompressedFromSec: null };
+  }
+  const tmp = mp4Path.replace(/\.mp4$/, ".speed.mp4");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-i",
+      mp4Path,
+      "-filter:v",
+      `setpts=PTS/${factor.toFixed(6)}`,
+      "-an",
+      "-c:v",
+      "libx264",
+      "-crf",
+      "18",
+      "-pix_fmt",
+      "yuv420p",
+      "-r",
+      "30",
+      tmp,
+    ],
+    { stdio: "inherit" }
+  );
+  fs.renameSync(tmp, mp4Path);
+  const newDur = Number(
+    execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", mp4Path],
+      { encoding: "utf8" }
+    ).trim()
+  );
+  return {
+    durationSec: Number(newDur.toFixed(2)),
+    timeCompressionFactor: Number(factor.toFixed(3)),
+    timeCompressedFromSec: Number(dur.toFixed(2)),
+  };
+}
+
+/**
+ * Pull check frames and fail if any look like the blank body gradient
+ * (no map / no UI). Returns list of {t, file, ok, uniqueGray}.
+ */
+function verifyVideoFrames(mp4Path, profileName, timestamps = [2, 10, 20, 30, 40, 50, 60]) {
+  const outDir = path.join(OUT_DIR, "check-frames");
+  fs.mkdirSync(outDir, { recursive: true });
+  const results = [];
+  let dur = 999;
+  try {
+    dur = Number(
+      execFileSync(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", mp4Path],
+        { encoding: "utf8" }
+      ).trim()
+    );
+  } catch {
+    // ignore
+  }
+  for (const t of timestamps) {
+    if (t >= dur - 0.4) continue;
+    const file = path.join(outDir, `${profileName}-t${String(t).padStart(2, "0")}.png`);
+    execFileSync(
+      "ffmpeg",
+      ["-y", "-ss", String(t), "-i", mp4Path, "-frames:v", "1", "-update", "1", file],
+      { stdio: "pipe" }
+    );
+    // Copy into artifacts for the PR / user
+    const artifact = path.join("/opt/cursor/artifacts", `check-${profileName}-t${String(t).padStart(2, "0")}.png`);
+    try {
+      fs.copyFileSync(file, artifact);
+    } catch {
+      // optional
+    }
+    const raw = execFileSync(
+      "ffmpeg",
+      ["-y", "-i", file, "-vf", "scale=160:100,format=gray", "-f", "rawvideo", "pipe:1"],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    const vals = [...raw];
+    const unique = new Set(vals).size;
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    // Blank body gradient / collapsed map: few unique greys. Real satellite + UI is rich.
+    // Bright ocean-heavy frames can land ~90–110 unique; reject only near-flat pastels.
+    const ok = unique >= 85 && !(avg > 215 && unique < 95);
+    results.push({ t, file: path.basename(file), artifact: path.basename(artifact), ok, uniqueGray: unique, avgGray: Number(avg.toFixed(1)) });
+  }
+  const bad = results.filter((r) => !r.ok);
+  if (bad.length) {
+    throw new Error(
+      `Video ${path.basename(mp4Path)} failed map-frame checks at t=[${bad.map((b) => b.t).join(",")}]: ${JSON.stringify(bad)}`
+    );
+  }
+  return results;
 }
 
 async function recordProfile(profile, openingCode) {
@@ -871,7 +1161,11 @@ async function recordProfile(profile, openingCode) {
 
   const browser = await chromium.launch({
     headless: true,
-    args: ["--autoplay-policy=no-user-gesture-required"],
+    args: [
+      "--autoplay-policy=no-user-gesture-required",
+      "--use-gl=angle",
+      "--use-angle=swiftshader-webgl",
+    ],
   });
 
   const targetVideo = {
@@ -884,7 +1178,8 @@ async function recordProfile(profile, openingCode) {
     deviceScaleFactor: profile.deviceScaleFactor,
     isMobile: Boolean(profile.isMobile),
     hasTouch: Boolean(profile.hasTouch),
-    // Record at CSS viewport to avoid letterboxing; upscale in ffmpeg if needed.
+    // Record at CSS viewport; Playwright letterboxes when size ≠ viewport, which
+    // left the map as a tiny corner on a grey 3200×2000 canvas. Upscale in ffmpeg.
     recordVideo: {
       dir: videoDir,
       size: profile.viewport,
@@ -920,7 +1215,19 @@ async function recordProfile(profile, openingCode) {
   if (!videos.length) throw new Error(`No Playwright video for ${profile.name}`);
   const webmPath = path.join(videoDir, videos[0]);
   const mp4Path = path.join(OUT_DIR, `raw-${profile.name}.mp4`);
-  convertWebmToMp4(webmPath, mp4Path);
+  convertWebmToMp4(webmPath, mp4Path, {
+    targetWidth: targetVideo.width,
+    targetHeight: targetVideo.height,
+  });
+
+  const compress = maybeTimeCompress(mp4Path, { maxSec: 80, maxFactor: 1.3 });
+  let clicks = result.clicks;
+  if (compress.timeCompressionFactor > 1.01) {
+    clicks = clicks.map((c) => ({
+      ...c,
+      t: Number((c.t / compress.timeCompressionFactor).toFixed(2)),
+    }));
+  }
 
   const clicksPath = path.join(OUT_DIR, `clicks-${profile.name}.json`);
   fs.writeFileSync(
@@ -931,28 +1238,26 @@ async function recordProfile(profile, openingCode) {
         viewport: profile.viewport,
         deviceScaleFactor: profile.deviceScaleFactor,
         videoPixels: targetVideo,
-        durationSec: result.duration,
+        durationSec: compress.durationSec,
         mintedCode: result.mintedCode,
-        clicks: result.clicks,
+        clicks,
+        ...(compress.timeCompressedFromSec
+          ? {
+              timeCompressedFromSec: compress.timeCompressedFromSec,
+              timeCompressionFactor: compress.timeCompressionFactor,
+            }
+          : { timeCompressionFactor: 1 }),
       },
       null,
       2
     )
   );
 
+  const checkFrames = verifyVideoFrames(mp4Path, profile.name);
+
   const stat = fs.statSync(mp4Path);
-  let mediaDuration = result.duration;
-  let mediaSize = { width: 0, height: 0 };
+  let mediaSize = { width: targetVideo.width, height: targetVideo.height };
   try {
-    mediaDuration = Number(
-      Number(
-        execFileSync(
-          "ffprobe",
-          ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", mp4Path],
-          { encoding: "utf8" }
-        ).trim()
-      ).toFixed(2)
-    );
     const wh = execFileSync(
       "ffprobe",
       ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", mp4Path],
@@ -961,22 +1266,30 @@ async function recordProfile(profile, openingCode) {
     const [w, h] = wh.split("x").map(Number);
     mediaSize = { width: w, height: h };
   } catch {
-    // keep tracker duration
+    // keep target
   }
 
   fs.rmSync(videoDir, { recursive: true, force: true });
+  try {
+    fs.copyFileSync(mp4Path, path.join("/opt/cursor/artifacts", path.basename(mp4Path)));
+  } catch {
+    // optional
+  }
 
   return {
     profile: profile.name,
     mp4: path.basename(mp4Path),
     clicksFile: path.basename(clicksPath),
     bytes: stat.size,
-    durationSec: mediaDuration,
+    durationSec: compress.durationSec,
     videoSize: mediaSize,
-    clickCount: result.clicks.length,
+    clickCount: clicks.length,
     mintedCode: result.mintedCode,
     skipped: result.skipped,
     notes: result.notes,
+    timeCompressionFactor: compress.timeCompressionFactor,
+    timeCompressedFromSec: compress.timeCompressedFromSec,
+    checkFrames,
   };
 }
 
@@ -993,65 +1306,11 @@ async function waitForServer(url = BASE_URL) {
   throw new Error(`Server not reachable at ${url}`);
 }
 
-/** Prefer raster basemap so Playwright screenshots aren't blank WebGL canvases. */
-async function useRasterBasemap(page) {
-  // Ensure basemap chips exist (drawer or mobile sheet body)
-  await page.waitForSelector('button[data-basemap="satellite"], button[data-basemap="terrain"]', {
-    timeout: 10000,
-  }).catch(() => {});
-  await page.evaluate(() => {
-    const btn =
-      document.querySelector('button[data-basemap="satellite"]') ||
-      document.querySelector('button[data-basemap="terrain"]');
-    if (btn) btn.click();
-  });
-  await page
-    .waitForFunction(
-      () =>
-        document.getElementById("map")?.classList.contains("basemap-satellite") ||
-        document.getElementById("map")?.classList.contains("basemap-terrain"),
-      null,
-      { timeout: 8000 }
-    )
-    .catch(() => {});
-  await sleep(800);
-  await waitForTiles(page, { minMs: 1200 });
-  // Confirm raster images actually painted
-  const tiles = await page.evaluate(
-    () =>
-      [...document.querySelectorAll(".leaflet-tile-container img")].filter(
-        (img) => img.complete && img.naturalWidth > 0
-      ).length
-  );
-  if (tiles < 4) {
-    // Retry terrain if satellite stalled
-    await page.evaluate(() => document.querySelector('button[data-basemap="terrain"]')?.click());
-    await sleep(900);
-  }
-}
-
-async function showMapRouteView(page, profile) {
-  await page.locator("#mapHintDismiss").click({ force: true }).catch(() => {});
-  // Collapse journey sheet so the route fills the frame (esp. phone)
-  await page.evaluate(() => {
-    const panel = document.getElementById("itineraryPanel");
-    if (panel && !panel.classList.contains("collapsed")) {
-      document.getElementById("collapsePanelButton")?.click();
-    }
-    document.querySelector('.hud-nav-item[data-view="map"]')?.click();
-    document.querySelector('#mobileBottomNav [data-nav="map"]')?.click();
-  });
-  await sleep(500);
-  if (profile.isMobile) {
-    // Peek/collapse again if sheet re-expanded
-    await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
-    await sleep(350);
-  }
-  await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 0.95);
-}
-
 async function captureFinishedRouteStills(openingCode) {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    args: ["--use-gl=angle", "--use-angle=swiftshader-webgl"],
+  });
   const results = [];
   for (const profile of [PROFILES.landscape, PROFILES.portrait]) {
     const context = await browser.newContext({
@@ -1073,61 +1332,41 @@ async function captureFinishedRouteStills(openingCode) {
       null,
       { timeout: 25000 }
     );
-    await waitForTiles(page, { minMs: 1000 });
-    // Open controls if needed, switch to Terrain (raster) for a reliable still
-    await page.evaluate(() => {
-      const drawer = document.getElementById("mapControlsDrawer");
-      if (drawer) drawer.open = true;
-    });
-    if (profile.isMobile) {
-      await page.locator('#mobileBottomNav [data-nav="layers"]').click({ force: true }).catch(() => {});
-      await sleep(400);
-    }
-    await useRasterBasemap(page);
-    if (profile.isMobile) {
-      await page.locator("[data-mobile-sheet-close]").first().click({ force: true }).catch(() => {});
-    } else {
-      await page.evaluate(() => {
-        const drawer = document.getElementById("mapControlsDrawer");
-        if (drawer) drawer.open = false;
-      });
-    }
+    await page.locator("#mapHintDismiss").click({ force: true }).catch(() => {});
+    const tiles = await ensureRasterBasemap(page, { minTiles: 8 });
     await page.evaluate(() => {
       document.getElementById("collapsePanelButton")?.click();
       document.querySelector('.hud-nav-item[data-view="map"]')?.click();
       document.querySelector('#mobileBottomNav [data-nav="map"]')?.click();
     });
     await sleep(400);
+    if (profile.isMobile) {
+      await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
+      await sleep(300);
+    }
     await page.evaluate(() => {
       try {
         window.__ttMap?.setView([44.8, 3.5], 4.6, { animate: false });
+        window.__ttMap?.invalidateSize(true);
       } catch (_) {
         // ignore
       }
     });
-    await sleep(1200);
-    await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll(".leaflet-tile-container img")].filter(
-          (img) => img.complete && img.naturalWidth > 0
-        ).length >= 8,
-      null,
-      { timeout: 12000 }
-    ).catch(() => {});
-    const tiles = await page.evaluate(
-      () =>
-        [...document.querySelectorAll(".leaflet-tile-container img")].filter(
-          (img) => img.complete && img.naturalWidth > 0
-        ).length
-    );
+    await waitForTiles(page, { minMs: 900, maxMs: 12000, minTiles: 8 });
+    const finalTiles = await countLoadedTiles(page);
     const out = path.join(OUT_DIR, `still-${profile.name}.png`);
     await page.screenshot({ path: out, type: "png" });
     results.push({
       file: path.basename(out),
       bytes: fs.statSync(out).size,
       profile: profile.name,
-      rasterTiles: tiles,
+      rasterTiles: Math.max(tiles, finalTiles),
     });
+    try {
+      fs.copyFileSync(out, path.join("/opt/cursor/artifacts", path.basename(out)));
+    } catch {
+      // optional
+    }
     await context.close();
   }
   await browser.close();
@@ -1251,7 +1490,24 @@ async function recordPwaClip(previewUrl = process.env.TT_PREVIEW_URL || "http://
     if (videos.length) {
       const webmPath = path.join(videoDir, videos[0]);
       const mp4Path = path.join(OUT_DIR, "extra-pwa.mp4");
-      convertWebmToMp4(webmPath, mp4Path);
+      convertWebmToMp4(webmPath, mp4Path, { targetWidth: 860, targetHeight: 1864 });
+      // Keep PWA clip in the 5–8s band
+      const dur = Number(
+        execFileSync(
+          "ffprobe",
+          ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", mp4Path],
+          { encoding: "utf8" }
+        ).trim()
+      );
+      if (dur > 8.2) {
+        const trim = mp4Path.replace(/\.mp4$/, ".trim.mp4");
+        execFileSync(
+          "ffmpeg",
+          ["-y", "-i", mp4Path, "-t", "7.2", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30", trim],
+          { stdio: "inherit" }
+        );
+        fs.renameSync(trim, mp4Path);
+      }
       const stat = fs.statSync(mp4Path);
       let durationSec = null;
       try {
@@ -1270,6 +1526,11 @@ async function recordPwaClip(previewUrl = process.env.TT_PREVIEW_URL || "http://
       pwaReport.file = "extra-pwa.mp4";
       pwaReport.bytes = stat.size;
       pwaReport.durationSec = durationSec;
+      try {
+        fs.copyFileSync(mp4Path, path.join("/opt/cursor/artifacts", "extra-pwa.mp4"));
+      } catch {
+        // optional
+      }
     }
   }
   fs.rmSync(videoDir, { recursive: true, force: true });
@@ -1364,17 +1625,11 @@ async function main() {
     console.log("\n[record-demo] capturing finished-route stills…");
     stills = await captureFinishedRouteStills(openingCode);
     for (const s of stills) {
-      const full = path.join(OUT_DIR, s.file);
-      const backup = path.join("/opt/cursor/artifacts", s.file);
-      if ((s.rasterTiles || 0) < 8 && fs.existsSync(backup) && fs.statSync(backup).size > 3_000_000) {
-        fs.copyFileSync(backup, full);
-        s.bytes = fs.statSync(full).size;
-        s.note = "restored prior good still (insufficient raster tiles)";
-      } else {
-        fs.copyFileSync(full, backup);
+      if ((s.rasterTiles || 0) < 6) {
+        throw new Error(`Still ${s.file} has only ${s.rasterTiles} raster tiles — map did not paint`);
       }
+      console.log("[record-demo] still ok", s);
     }
-    console.log(stills);
   }
 
   const profiles = args.only ? [PROFILES[args.only]] : [PROFILES.landscape, PROFILES.portrait];

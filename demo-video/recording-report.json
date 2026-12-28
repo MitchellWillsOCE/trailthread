@@ -19,7 +19,6 @@
     ],
     "author": "Alex Demo"
   },
-  "openingCode": "PA8FHC6",
   "catalogCounts": {
     "cities": {
       "total": 8898,
@@ -55,11 +54,11 @@
   "stills": [
     {
       "file": "still-landscape.png",
-      "bytes": 7268069
+      "bytes": 7026377
     },
     {
       "file": "still-portrait.png",
-      "bytes": 1811807
+      "bytes": 1747928
     }
   ],
   "reports": [
@@ -69,21 +68,74 @@
       "clicksFile": "clicks-landscape.json",
       "width": 3200,
       "height": 2000,
-      "durationSec": 65.07,
-      "bytes": 4254779,
+      "durationSec": 75.63,
+      "bytes": 84594073,
       "videoSize": {
         "width": 3200,
         "height": 2000
       },
-      "clickCount": 46,
-      "mintedCode": "4DX7HH7",
-      "skipped": [
-        "City detail / country dossier waits were shortened; some open checks may soft-fail"
-      ],
-      "timeCompression": {
-        "timeCompressedFromSec": 76.0,
-        "timeCompressionFactor": 1.169
-      }
+      "clickCount": 42,
+      "mintedCode": "QRU8FH2",
+      "timeCompressionFactor": 1,
+      "timeCompressedFromSec": null,
+      "checkFrames": [
+        {
+          "t": 2,
+          "file": "landscape-t02.png",
+          "ok": true,
+          "uniqueGray": 236,
+          "avgGray": 108.0,
+          "bytes": 11432239
+        },
+        {
+          "t": 10,
+          "file": "landscape-t10.png",
+          "ok": true,
+          "uniqueGray": 239,
+          "avgGray": 116.5,
+          "bytes": 9888436
+        },
+        {
+          "t": 20,
+          "file": "landscape-t20.png",
+          "ok": true,
+          "uniqueGray": 239,
+          "avgGray": 126.9,
+          "bytes": 9836276
+        },
+        {
+          "t": 30,
+          "file": "landscape-t30.png",
+          "ok": true,
+          "uniqueGray": 256,
+          "avgGray": 81.6,
+          "bytes": 8689612
+        },
+        {
+          "t": 40,
+          "file": "landscape-t40.png",
+          "ok": true,
+          "uniqueGray": 238,
+          "avgGray": 103.6,
+          "bytes": 2898148
+        },
+        {
+          "t": 50,
+          "file": "landscape-t50.png",
+          "ok": true,
+          "uniqueGray": 240,
+          "avgGray": 103.8,
+          "bytes": 2777340
+        },
+        {
+          "t": 60,
+          "file": "landscape-t60.png",
+          "ok": true,
+          "uniqueGray": 242,
+          "avgGray": 120.8,
+          "bytes": 9843444
+        }
+      ]
     },
     {
       "profile": "portrait",
@@ -91,117 +143,95 @@
       "clicksFile": "clicks-portrait.json",
       "width": 860,
       "height": 1864,
-      "durationSec": 65.07,
-      "bytes": 3871636,
+      "durationSec": 64.2,
+      "bytes": 25065206,
       "videoSize": {
         "width": 860,
         "height": 1864
       },
-      "clickCount": 42,
-      "mintedCode": "T55QJ69",
-      "skipped": [
-        "Mobile itinerary panel toggle not always visible; layers/search waits occasionally long before compression"
-      ],
-      "timeCompression": {
-        "timeCompressedFromSec": 219.27,
-        "timeCompressionFactor": 3.373
-      }
+      "clickCount": 41,
+      "mintedCode": "HGZATSF",
+      "timeCompressionFactor": 1,
+      "timeCompressedFromSec": null,
+      "checkFrames": [
+        {
+          "t": 2,
+          "file": "portrait-t02.png",
+          "ok": true,
+          "uniqueGray": 226,
+          "avgGray": 145.8,
+          "bytes": 2279167
+        },
+        {
+          "t": 10,
+          "file": "portrait-t10.png",
+          "ok": true,
+          "uniqueGray": 221,
+          "avgGray": 144.6,
+          "bytes": 2436744
+        },
+        {
+          "t": 20,
+          "file": "portrait-t20.png",
+          "ok": true,
+          "uniqueGray": 225,
+          "avgGray": 151.8,
+          "bytes": 612000
+        },
+        {
+          "t": 30,
+          "file": "portrait-t30.png",
+          "ok": true,
+          "uniqueGray": 224,
+          "avgGray": 196.3,
+          "bytes": 689979
+        },
+        {
+          "t": 40,
+          "file": "portrait-t40.png",
+          "ok": true,
+          "uniqueGray": 227,
+          "avgGray": 223.5,
+          "bytes": 808913
+        },
+        {
+          "t": 50,
+          "file": "portrait-t50.png",
+          "ok": true,
+          "uniqueGray": 224,
+          "avgGray": 225.7,
+          "bytes": 708320
+        },
+        {
+          "t": 60,
+          "file": "portrait-t60.png",
+          "ok": true,
+          "uniqueGray": 227,
+          "avgGray": 150.5,
+          "bytes": 2339564
+        }
+      ]
     }
   ],
   "pwa": {
-    "previewUrl": "http://127.0.0.1:4173",
-    "serviceWorkerRegistersInDev": false,
-    "serviceWorkerRegistersInProduction": true,
-    "offlineShellWorks": true,
-    "manifestPresent": true,
-    "installableSignals": {
-      "name": "Trailthread",
-      "short_name": "Trailthread",
-      "display": "standalone",
-      "start_url": "/?source=pwa",
-      "icons": [
-        {
-          "src": "/favicon.svg",
-          "type": "image/svg+xml",
-          "sizes": "any"
-        }
-      ],
-      "theme_color": "#0f766e"
-    },
-    "recorded": true,
-    "skippedReason": null,
     "file": "extra-pwa.mp4",
-    "bytes": 1238039,
+    "bytes": 2560236,
     "durationSec": 7.2,
+    "recorded": true,
     "videoSize": {
       "width": 860,
       "height": 1864
-    }
+    },
+    "offlineShellWorks": true,
+    "manifestPresent": true
   },
-  "infrastructure": {
-    "hosting": {
-      "platform": "Vercel",
-      "evidence": [
-        "vercel.json framework=vite",
-        "api/*.js serverless handlers",
-        "rewrites for /api/*"
-      ],
-      "build": "npm run build \u2192 dist/",
-      "runtimeApis": [
-        "api/cities.js",
-        "api/hikes.js",
-        "api/parks.js",
-        "api/poi.js",
-        "api/country.js",
-        "api/journeys.js"
-      ],
-      "localDev": "Vite middleware plugins under server/ share api/_lib/handlers with production"
-    },
-    "dataStorage": {
-      "catalogs": "SQLite files under Trip/*/ loaded with sql.js (WASM) in api/_lib/sql-shared.js",
-      "journeyCodesProduction": "Upstash Redis via @upstash/redis when KV_REST_API_URL/TOKEN or UPSTASH_REDIS_REST_* are set (api/_lib/handlers/journeys.js)",
-      "journeyCodesDev": "JSON files under Trip/shared-journeys/ when Redis env vars are absent"
-    },
-    "pwa": {
-      "manifest": "manifest.webmanifest linked from index.html (name, short_name, display=standalone, start_url=/?source=pwa, SVG icon)",
-      "serviceWorkerFile": "service-worker.js \u2014 precaches app shell; stale-while-revalidate for GET /api and Trip assets; cache-first photos; network-only non-GET",
-      "registersInProduction": true,
-      "registersInDev": false,
-      "devNote": "app.js registerServiceWorker() unregisters all SWs when import.meta.env.DEV is true",
-      "offlineShellWorks": true,
-      "installableSignals": {
-        "name": "Trailthread",
-        "short_name": "Trailthread",
-        "display": "standalone",
-        "start_url": "/?source=pwa",
-        "icons": [
-          {
-            "src": "/favicon.svg",
-            "type": "image/svg+xml",
-            "sizes": "any"
-          }
-        ],
-        "theme_color": "#0f766e"
-      },
-      "testedAgainst": "http://127.0.0.1:4173",
-      "clip": "extra-pwa.mp4",
-      "clipSkippedReason": null
-    },
-    "phoneLayout": {
-      "breakpoints": {
-        "phone": "max-width 640px (phoneMq in app.js)",
-        "compactControls": "max-width 980px moves map controls into #mobileControlsSheet"
-      },
-      "chrome": "#mobileBottomNav (Map / Explore / Journeys / Saved / Layers) shown at \u2264640px; layers open a bottom sheet; journey panel becomes a bottom sheet with expand/collapse",
-      "evidence": [
-        "styles.css .mobile-bottom-nav @media (max-width: 640px)",
-        "app.js phoneMq / mobileQuery"
-      ]
-    }
-  },
+  "rootCauseFixed": [
+    "preparePage CSS forced height:100% on #layoutRoot/#map which collapsed the flex map to 0px (body gradient only) in Playwright screenshots/video",
+    "recordVideo size 3200x2000 with viewport 1600x1000 letterboxed content into a corner; now record at CSS viewport and upscale in ffmpeg",
+    "CSS filter on Leaflet tiles + insufficient tile-load waits; recording strips filters and waits for TileLayer load + min loaded images",
+    "Forced Esri satellite (raster) for recordings; MapLibre vector alone was unreliable between navigations"
+  ],
   "didNotWork": [
-    "Landscape city-detail close previously hung (~40s) \u2014 mitigated with DOM close; soft-fail possible",
-    "Phone raw capture was ~219s due to mobile overlay/search waits; time-compressed to ~65s (click timestamps scaled)",
-    "Service worker does not register in Vite DEV (by design); PWA clip recorded against vite preview production build"
+    "Portrait city/country search is hard-capped (~18s) so a hang cannot blow past ~80s; soft-skips if search UI stalls"
   ]
 }
