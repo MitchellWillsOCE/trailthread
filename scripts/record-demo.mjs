@@ -48,6 +48,14 @@ const PROFILES = {
 const EUROPE = { center: [46.2, 5.5], zoom: 4.15 };
 const DENSE_VIEW = { center: [44.5, 2.5], zoom: 5.6 };
 const ROUTE_VIEW = { center: [44.8, 3.5], zoom: 4.6 };
+const ROUTE_STOPS = [
+  [38.7223, -9.1393],
+  [37.3891, -5.9845],
+  [41.3874, 2.1686],
+  [42.83, -0.15],
+  [45.9001, 6.9135],
+  [45.4408, 12.3155],
+];
 
 /** Multi-country arc: use anywhere to go everywhere. */
 const TRIP_STOPS = [
@@ -233,6 +241,51 @@ async function preparePage(page) {
       #map.basemap-transitioning .leaflet-tile-pane {
         opacity: 1 !important;
       }
+      /* Recording-only: keep the basemap sharp and visible beside panels.
+         App backdrops blur/dim the map, and phone sheets cover nearly the
+         whole frame — both hide markers and the route in the video. */
+      *, *::before, *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .dest-panel__backdrop,
+      .mobile-sheet__backdrop,
+      .trip-overlay.open,
+      .favorites-overlay.is-open {
+        background: transparent !important;
+        opacity: 0 !important;
+      }
+      /* Journey sheets are translucent in the app; keep them readable without
+         washing the satellite map into a pastel film. */
+      .journey-panel {
+        background: rgba(255, 255, 255, 0.96) !important;
+      }
+      .leaflet-pane.leaflet-routeLine-pane path {
+        stroke-width: 7px !important;
+        stroke-opacity: 1 !important;
+      }
+      .leaflet-pane.leaflet-routeGlow-pane path {
+        stroke-width: 12px !important;
+        stroke-opacity: 0.45 !important;
+      }
+      @media (max-width: 640px) {
+        .mobile-sheet__panel {
+          max-height: 52dvh !important;
+        }
+        .dest-panel__card {
+          max-height: 50dvh !important;
+        }
+        /* Expanded phone journey panel otherwise covers ~72dvh and hides the route. */
+        .journey-panel.is-expanded,
+        .journey-panel:not(.is-peek):not(.collapsed):not(.journey-panel--empty) {
+          max-height: 46dvh !important;
+        }
+        .dest-panel__scroll,
+        .mobile-sheet__body,
+        .journey-panel.is-expanded {
+          overflow-y: auto !important;
+        }
+      }
     `,
   });
 }
@@ -346,6 +399,30 @@ async function waitForTiles(page, { minMs = 400, maxMs = 12000, minTiles = 6 } =
   await sleep(350);
 }
 
+async function fitRoute(page, profile, { sheetOpen = false } = {}) {
+  await page.evaluate(
+    ({ stops, mobile, sheetOpen: sheet }) => {
+      const map = window.__ttMap;
+      if (!map || !window.L) return;
+      try {
+        map.stop();
+        const bounds = window.L.latLngBounds(stops);
+        map.fitBounds(bounds, {
+          paddingTopLeft: mobile ? [28, 78] : [56, 48],
+          paddingBottomRight: mobile ? [28, sheet ? 500 : 210] : [sheet ? 500 : 72, 56],
+          maxZoom: 5.4,
+          animate: false,
+        });
+        map.invalidateSize(true);
+      } catch (_) {
+        // ignore
+      }
+    },
+    { stops: ROUTE_STOPS, mobile: Boolean(profile.isMobile), sheetOpen }
+  );
+  await waitForTiles(page, { minMs: 350, maxMs: 10000, minTiles: 6 });
+}
+
 async function flyTo(page, center, zoom, duration = 0.9) {
   await page.evaluate(
     ({ center, zoom, duration }) => {
@@ -374,12 +451,24 @@ async function flyTo(page, center, zoom, duration = 0.9) {
  */
 async function ensureRasterBasemap(page, { minTiles = 8 } = {}) {
   // Prefer DOM clicks over nav waits — mobile layers sheet can hang for tens of seconds.
+  // Open the sheet only long enough to reach the satellite chip, then close it
+  // so the opening shot is the route, not the controls panel.
+  const already = await page.evaluate(() =>
+    Boolean(document.getElementById("map")?.classList.contains("basemap-satellite"))
+  );
+  if (already) {
+    const tiles = await countLoadedTiles(page);
+    if (tiles >= minTiles) return tiles;
+    await waitForTiles(page, { minMs: 300, maxMs: 8000, minTiles });
+    const settled = await countLoadedTiles(page);
+    if (settled >= minTiles) return settled;
+  }
   await page.evaluate(() => {
     const drawer = document.getElementById("mapControlsDrawer");
     if (drawer) drawer.open = true;
-    // Reveal mobile controls sheet body if present
     const sheet = document.getElementById("mobileControlsSheet");
-    if (sheet) {
+    const btn = document.querySelector('button[data-basemap="satellite"]');
+    if (!btn && sheet) {
       sheet.hidden = false;
       sheet.classList.add("open", "is-open");
     }
@@ -540,6 +629,9 @@ async function openMapControls(page, tracker, profile) {
       }
     });
     tracker.mark("Open map layers");
+    await page.evaluate(() => {
+      document.getElementById("exploreCitiesChip")?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
     await sleep(350);
     return;
   }
@@ -553,17 +645,75 @@ async function openMapControls(page, tracker, profile) {
 
 async function closeMapControls(page, profile) {
   if (profile.isMobile) {
-    const close = page.locator("#mobileControlsSheet [data-mobile-sheet-close], [data-mobile-sheet-close]").first();
+    const close = page.locator("#mobileControlsSheet .mobile-sheet__close, #mobileControlsSheet [data-mobile-sheet-close]").first();
     if (await close.count()) {
       await close.click({ force: true }).catch(() => {});
-      await sleep(350);
+      await sleep(250);
     }
+    await page.evaluate(() => {
+      const sheet = document.getElementById("mobileControlsSheet");
+      if (sheet) {
+        sheet.hidden = true;
+        sheet.classList.remove("open", "is-open");
+      }
+    });
+    await page
+      .waitForFunction(() => {
+        const sheet = document.getElementById("mobileControlsSheet");
+        return !sheet || sheet.hidden || getComputedStyle(sheet).display === "none";
+      }, null, { timeout: 3000 })
+      .catch(() => {});
     return;
   }
   await page.evaluate(() => {
     const drawer = document.getElementById("mapControlsDrawer");
     if (drawer) drawer.open = false;
   });
+}
+
+/** Close leftover city cards, country dossiers, and Leaflet popups so the map stays visible. */
+async function dismissMapChrome(page) {
+  await page.evaluate(() => {
+    document.querySelectorAll("[data-place-story-close], [data-country-close]").forEach((el) => el.click());
+    document.querySelectorAll(".leaflet-popup-close-button").forEach((el) => el.click());
+    try {
+      window.__ttMap?.closePopup();
+    } catch (_) {
+      // ignore
+    }
+    const sheet = document.getElementById("mobileControlsSheet");
+    if (sheet) {
+      sheet.hidden = true;
+      sheet.classList.remove("open", "is-open");
+    }
+  });
+  await sleep(150);
+}
+
+/** Wait until the journey route panes contain drawn legs. */
+async function waitForRoute(page, { minPaths = 4, maxMs = 12000 } = {}) {
+  try {
+    await page.waitForFunction(
+      (need) => {
+        const paths = [...document.querySelectorAll(".leaflet-routeLine-pane path")];
+        if (paths.length < need) return false;
+        const boxes = paths
+          .map((path) => path.getBoundingClientRect())
+          .filter((box) => box.width > 8 || box.height > 8);
+        if (boxes.length < need) return false;
+        const left = Math.min(...boxes.map((box) => box.left));
+        const right = Math.max(...boxes.map((box) => box.right));
+        const top = Math.min(...boxes.map((box) => box.top));
+        const bottom = Math.max(...boxes.map((box) => box.bottom));
+        return right - left > 80 && bottom - top > 40;
+      },
+      minPaths,
+      { timeout: maxMs }
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function setLayer(page, tracker, chipId, wantOn, label) {
@@ -648,6 +798,7 @@ async function openJourneysOverlay(page, tracker, profile) {
 
 async function addBuilderStop(page, tracker, stop) {
   const input = page.locator("#builderSearchInput").first();
+  await input.scrollIntoViewIfNeeded().catch(() => {});
   await input.click({ force: true }).catch(() => {});
   await input.fill("");
   // Type first 3 chars slowly, then fill rest for pace
@@ -675,6 +826,7 @@ async function setBuilderModes(page, tracker) {
     const index = i + 1;
     const select = page.locator(`select[data-stop-mode="${index}"]`);
     if (!(await select.count())) continue;
+    await select.scrollIntoViewIfNeeded().catch(() => {});
     await sleep(400);
     const box = await select.boundingBox();
     if (box) {
@@ -754,16 +906,13 @@ async function runWalkthrough(page, profile, openingCode) {
     await page.locator('#mobileBottomNav [data-nav="map"]').click({ force: true }).catch(() => {});
     await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
   }
-  await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.1);
-  await page.evaluate(() => {
-    try {
-      window.__ttMap?.setView([44.8, 3.5], 4.6, { animate: false });
-      window.__ttMap?.invalidateSize(true);
-    } catch (_) {}
-  });
+  await fitRoute(page, profile);
+  await dismissMapChrome(page);
+  const openingRoute = await waitForRoute(page, { minPaths: 4, maxMs: 14000 });
+  if (!openingRoute) notes.push("Opening route legs did not finish drawing");
   await waitForTiles(page, { minMs: 800, maxMs: 12000, minTiles: 8 });
   tracker.mark("Opening: finished Atlantic-to-Adriatic route across Europe");
-  await sleep(profile.isMobile ? 2000 : 2800);
+  await sleep(profile.isMobile ? 2800 : 3400);
 
   // ——— 2. Europe overview — catalog density ———
   await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -822,10 +971,9 @@ async function runWalkthrough(page, profile, openingCode) {
       postPause: 180,
       timeout: 5000,
     });
-    await sleep(profile.isMobile ? 600 : 900);
-    await page.evaluate(() => {
-      document.querySelectorAll("[data-place-story-close]").forEach((el) => el.click());
-    });
+    await waitForTiles(page, { minMs: 250, maxMs: 6000, minTiles: 4 });
+    await sleep(profile.isMobile ? 1400 : 1600);
+    await dismissMapChrome(page);
     tracker.mark("Close city details");
     await sleep(200);
 
@@ -842,15 +990,14 @@ async function runWalkthrough(page, profile, openingCode) {
         postPause: 180,
         timeout: 5000,
       });
-      await sleep(profile.isMobile ? 600 : 900);
+      await waitForTiles(page, { minMs: 250, maxMs: 6000, minTiles: 4 });
+      await sleep(profile.isMobile ? 1400 : 1600);
       const dossierOk = await page.evaluate(() => {
         const el = document.getElementById("countryDossier");
         return Boolean(el && !el.hidden && el.classList.contains("is-open"));
       });
       if (!dossierOk) skipped.push("Country dossier did not open for Spain");
-      await page.evaluate(() => {
-        document.querySelectorAll("[data-country-close]").forEach((el) => el.click());
-      });
+      await dismissMapChrome(page);
       tracker.mark("Close country dossier");
       await sleep(200);
     } else {
@@ -858,9 +1005,7 @@ async function runWalkthrough(page, profile, openingCode) {
     }
   } catch (err) {
     skipped.push(`Search/city/country skipped: ${err.message}`);
-    await page.evaluate(() => {
-      document.querySelectorAll("[data-place-story-close], [data-country-close]").forEach((el) => el.click());
-    });
+    await dismissMapChrome(page);
   }
 
   // Clear search
@@ -874,6 +1019,7 @@ async function runWalkthrough(page, profile, openingCode) {
   });
 
   // ——— 5. Build multi-country trip (park + hike) ———
+  await dismissMapChrome(page);
   await openJourneysOverlay(page, tracker, profile);
   await tracker.click(page, "#openJourneyBuilderBtn", "Open journey builder", {
     prePause: 250,
@@ -900,7 +1046,9 @@ async function runWalkthrough(page, profile, openingCode) {
   }
   await sleep(200);
 
+  await dismissMapChrome(page);
   await fillBuilderMeta(page, tracker);
+  await fitRoute(page, profile, { sheetOpen: true });
 
   for (const stop of TRIP_STOPS) {
     try {
@@ -928,12 +1076,17 @@ async function runWalkthrough(page, profile, openingCode) {
     notes.push("Will fall back to opening-code for reopen step if needed");
   } else {
     tracker.mark(`Share code ready: ${mintedCode}`);
-    await sleep(700);
+    await page.locator("#builderResult").scrollIntoViewIfNeeded().catch(() => {});
+    await page.evaluate(() => {
+      document.getElementById("builderResult")?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    await sleep(1100);
   }
 
   // ——— 6. Open journey → route on map ———
   const openBtn = page.locator("#builderResultOpen");
   if (await openBtn.isVisible().catch(() => false)) {
+    await dismissMapChrome(page);
     await tracker.click(page, openBtn, "Open shared journey on the map");
     await page.waitForFunction(
       () => /Atlantic to Adriatic|Adriatic/i.test(document.getElementById("tripTitle")?.textContent || ""),
@@ -941,6 +1094,9 @@ async function runWalkthrough(page, profile, openingCode) {
       { timeout: 20000 }
     ).catch(() => {});
     await ensureRasterBasemap(page);
+    await dismissMapChrome(page);
+    const openedRoute = await waitForRoute(page, { minPaths: 4, maxMs: 14000 });
+    if (!openedRoute) notes.push("Opened journey route legs did not finish drawing");
     tracker.mark("Route with fly / train / drive / hike legs");
     if (!profile.isMobile) {
       await page.locator('.hud-nav-item[data-view="map"]').click({ force: true }).catch(() => {});
@@ -949,8 +1105,8 @@ async function runWalkthrough(page, profile, openingCode) {
       await page.locator('#mobileBottomNav [data-nav="map"]').click({ force: true }).catch(() => {});
       await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
     }
-    await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.05);
-    await sleep(700);
+    await fitRoute(page, profile);
+    await sleep(900);
   } else {
     skipped.push("Open minted journey button not available");
   }
@@ -989,20 +1145,34 @@ async function runWalkthrough(page, profile, openingCode) {
     await page.locator("#journeyCodeForm").evaluate((form) => form.requestSubmit());
     tracker.mark("Submit share code form");
   }
-  await sleep(700);
-  await ensureRasterBasemap(page);
-
-  // End on full route
+  await page
+    .waitForFunction(
+      () => /Atlantic to Adriatic|Adriatic/i.test(document.getElementById("tripTitle")?.textContent || ""),
+      null,
+      { timeout: 20000 }
+    )
+    .catch(() => {});
+  // Collapse immediately so the reopened route is on the map, not under the sheet.
   if (!profile.isMobile) {
     await page.locator('.hud-nav-item[data-view="map"]').click({ force: true }).catch(() => {});
     await collapsePanel(page);
   } else {
     await page.locator('#mobileBottomNav [data-nav="map"]').click({ force: true }).catch(() => {});
+    await page.evaluate(() => {
+      const panel = document.getElementById("itineraryPanel");
+      panel?.classList.remove("is-expanded");
+      panel?.classList.add("is-peek");
+    });
     await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
   }
-  await flyTo(page, ROUTE_VIEW.center, ROUTE_VIEW.zoom, 1.05);
+  await ensureRasterBasemap(page);
+  await dismissMapChrome(page);
+  await fitRoute(page, profile);
+  const endRoute = await waitForRoute(page, { minPaths: 4, maxMs: 14000 });
+  if (!endRoute) notes.push("Reopened journey route legs did not finish drawing");
+  await waitForTiles(page, { minMs: 400, maxMs: 10000, minTiles: 6 });
   tracker.mark("End on full shared Europe route — plan together");
-  await sleep(1400);
+  await sleep(2800);
 
   return {
     clicks: tracker.clicks,
@@ -1098,8 +1268,67 @@ function maybeTimeCompress(mp4Path, { maxSec = 80, maxFactor = 1.3 } = {}) {
 }
 
 /**
- * Pull check frames and fail if any look like the blank body gradient
- * (no map / no UI). Returns list of {t, file, ok, uniqueGray}.
+ * Score the map band of a check frame. A real basemap has colour variance and
+ * is not a near-white sheet. Markers/route add saturated pixels that UI chrome
+ * alone does not.
+ */
+function scoreMapBand(pngPath, profileName) {
+  const raw = execFileSync(
+    "ffmpeg",
+    ["-y", "-i", pngPath, "-vf", "scale=200:-1,format=rgb24", "-f", "rawvideo", "pipe:1"],
+    { stdio: ["ignore", "pipe", "pipe"] }
+  );
+  const width = 200;
+  const height = Math.round(raw.length / (width * 3));
+  const portrait = profileName === "portrait";
+  const x0 = 0;
+  const x1 = portrait ? width : Math.round(width * 0.62);
+  const y0 = Math.round(height * (portrait ? 0.08 : 0.06));
+  const y1 = Math.round(height * (portrait ? 0.46 : 0.94));
+
+  let n = 0;
+  let sum = 0;
+  let sumSq = 0;
+  let white = 0;
+  let chroma = 0;
+  const buckets = new Set();
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * width + x) * 3;
+      const r = raw[i];
+      const g = raw[i + 1];
+      const b = raw[i + 2];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      n++;
+      sum += lum;
+      sumSq += lum * lum;
+      if (r > 228 && g > 228 && b > 228) white++;
+      if (max - min > 28) chroma++;
+      buckets.add(((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+    }
+  }
+  const mean = sum / n;
+  const std = Math.sqrt(Math.max(0, sumSq / n - mean * mean));
+  const whiteFrac = white / n;
+  const chromaFrac = chroma / n;
+  // Sharp satellite frames land well above 140 colour buckets. A blurred strip
+  // behind a full-screen sheet, or a near-white panel, falls below these cuts.
+  const ok = std >= 22 && whiteFrac < 0.35 && chromaFrac >= 0.08 && buckets.size >= 140;
+  return {
+    ok,
+    std: Number(std.toFixed(1)),
+    whiteFrac: Number(whiteFrac.toFixed(3)),
+    chromaFrac: Number(chromaFrac.toFixed(3)),
+    colorBuckets: buckets.size,
+    band: { x0, x1, y0, y1, width, height },
+  };
+}
+
+/**
+ * Pull check frames and fail if the map band is blank, blurred into a wash,
+ * or covered by a panel. Returns list of per-timestamp scores.
  */
 function verifyVideoFrames(mp4Path, profileName, timestamps = [2, 10, 20, 30, 40, 50, 60]) {
   const outDir = path.join(OUT_DIR, "check-frames");
@@ -1118,32 +1347,29 @@ function verifyVideoFrames(mp4Path, profileName, timestamps = [2, 10, 20, 30, 40
     // ignore
   }
   for (const t of timestamps) {
-    if (t >= dur - 0.4) continue;
+    if (t >= dur - 0.4) {
+      results.push({ t, file: null, ok: false, reason: `timestamp ${t}s is past video duration ${dur.toFixed(2)}s` });
+      continue;
+    }
     const file = path.join(outDir, `${profileName}-t${String(t).padStart(2, "0")}.png`);
     execFileSync(
       "ffmpeg",
       ["-y", "-ss", String(t), "-i", mp4Path, "-frames:v", "1", "-update", "1", file],
       { stdio: "pipe" }
     );
-    // Copy into artifacts for the PR / user
     const artifact = path.join("/opt/cursor/artifacts", `check-${profileName}-t${String(t).padStart(2, "0")}.png`);
     try {
       fs.copyFileSync(file, artifact);
     } catch {
       // optional
     }
-    const raw = execFileSync(
-      "ffmpeg",
-      ["-y", "-i", file, "-vf", "scale=160:100,format=gray", "-f", "rawvideo", "pipe:1"],
-      { stdio: ["ignore", "pipe", "pipe"] }
-    );
-    const vals = [...raw];
-    const unique = new Set(vals).size;
-    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-    // Blank body gradient / collapsed map: few unique greys. Real satellite + UI is rich.
-    // Bright ocean-heavy frames can land ~90–110 unique; reject only near-flat pastels.
-    const ok = unique >= 85 && !(avg > 215 && unique < 95);
-    results.push({ t, file: path.basename(file), artifact: path.basename(artifact), ok, uniqueGray: unique, avgGray: Number(avg.toFixed(1)) });
+    const score = scoreMapBand(file, profileName);
+    results.push({
+      t,
+      file: path.basename(file),
+      artifact: path.basename(artifact),
+      ...score,
+    });
   }
   const bad = results.filter((r) => !r.ok);
   if (bad.length) {
@@ -1344,14 +1570,12 @@ async function captureFinishedRouteStills(openingCode) {
       await page.locator("#collapsePanelButton").click({ force: true }).catch(() => {});
       await sleep(300);
     }
-    await page.evaluate(() => {
-      try {
-        window.__ttMap?.setView([44.8, 3.5], 4.6, { animate: false });
-        window.__ttMap?.invalidateSize(true);
-      } catch (_) {
-        // ignore
-      }
-    });
+    await fitRoute(page, profile);
+    await dismissMapChrome(page);
+    const routeReady = await waitForRoute(page, { minPaths: 4, maxMs: 14000 });
+    if (!routeReady) {
+      throw new Error(`Still ${profile.name} route legs did not draw`);
+    }
     await waitForTiles(page, { minMs: 900, maxMs: 12000, minTiles: 8 });
     const finalTiles = await countLoadedTiles(page);
     const out = path.join(OUT_DIR, `still-${profile.name}.png`);

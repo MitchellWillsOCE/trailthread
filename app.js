@@ -6832,13 +6832,26 @@ function updateLineEntryGeometry(entry, feature) {
   });
 }
 
+function lineFeatureHasCoordinates(feature) {
+  const geometry = feature?.geometry;
+  if (geometry?.type === "LineString") {
+    return (geometry.coordinates?.length || 0) >= 2;
+  }
+  if (geometry?.type === "MultiLineString") {
+    return (geometry.coordinates || []).some((ring) => ring?.length >= 2);
+  }
+  return false;
+}
+
 async function resolveTransitLines(lineFeatures) {
   let catalog;
   try {
     catalog = await loadTransitRoutesCatalog();
   } catch (error) {
     console.warn("Transit route catalog unavailable:", error);
-    return lineFeatures.filter((feature) => feature?.properties?.mode !== "train");
+    return lineFeatures.filter(
+      (feature) => feature?.properties?.mode !== "train" || lineFeatureHasCoordinates(feature)
+    );
   }
 
   const resolved = [];
@@ -6851,6 +6864,13 @@ async function resolveTransitLines(lineFeatures) {
     const transitRouteId = feature?.properties?.transitRouteId;
     const route = transitRouteFromCatalog(catalog, transitRouteId);
     if (!route) {
+      // Shared journeys and curated trips already store a leg geometry. Keep it
+      // when the rail catalog has no matching id, instead of dropping the leg.
+      if (lineFeatureHasCoordinates(feature)) {
+        console.warn("Keeping train leg without OSM rail route:", feature?.properties?.name, transitRouteId);
+        resolved.push(feature);
+        continue;
+      }
       console.warn("Skipping train leg without OSM rail route:", feature?.properties?.name, transitRouteId);
       continue;
     }
@@ -6879,7 +6899,9 @@ async function resolveFerryLines(lineFeatures) {
     catalog = await loadFerryRoutesCatalog();
   } catch (error) {
     console.warn("Ferry route catalog unavailable:", error);
-    return lineFeatures.filter((feature) => feature?.properties?.mode !== "ferry");
+    return lineFeatures.filter(
+      (feature) => feature?.properties?.mode !== "ferry" || lineFeatureHasCoordinates(feature)
+    );
   }
 
   const resolved = [];
@@ -6892,6 +6914,11 @@ async function resolveFerryLines(lineFeatures) {
     const ferryRouteId = feature?.properties?.ferryRouteId;
     const route = ferryRouteFromCatalog(catalog, ferryRouteId);
     if (!route) {
+      if (lineFeatureHasCoordinates(feature)) {
+        console.warn("Keeping ferry leg without OSM route:", feature?.properties?.name, ferryRouteId);
+        resolved.push(feature);
+        continue;
+      }
       console.warn("Skipping ferry leg without OSM route:", feature?.properties?.name, ferryRouteId);
       continue;
     }
@@ -6926,6 +6953,11 @@ async function resolveJourneyHikeLines(lineFeatures) {
 
     const hikeId = feature?.properties?.hikeId;
     if (!hikeId) {
+      if (lineFeatureHasCoordinates(feature)) {
+        console.warn("Keeping journey leg without catalog trail:", feature?.properties?.name);
+        resolved.push(feature);
+        continue;
+      }
       console.warn("Skipping journey leg without catalog trail:", feature?.properties?.name);
       continue;
     }
@@ -6944,6 +6976,7 @@ async function resolveJourneyHikeLines(lineFeatures) {
 
       if (!geometry?.coordinates?.length || geometry.coordinates.length < 2) {
         console.warn("Catalog trail has no line geometry:", hikeId);
+        if (lineFeatureHasCoordinates(feature)) resolved.push(feature);
         continue;
       }
 
@@ -6961,6 +6994,9 @@ async function resolveJourneyHikeLines(lineFeatures) {
       });
     } catch (error) {
       console.warn("Could not load catalog trail for journey leg:", hikeId, error);
+      if (lineFeatureHasCoordinates(feature)) {
+        resolved.push(feature);
+      }
     }
   }
 
