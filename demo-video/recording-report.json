@@ -1,0 +1,207 @@
+{
+  "theme": "use anywhere to go everywhere \u2014 adaptable, accessible infrastructure",
+  "trip": {
+    "title": "Atlantic to Adriatic",
+    "stops": [
+      "Lisbon",
+      "Seville",
+      "Barcelona",
+      "Pyrenees National Park",
+      "Tour du Mont Blanc",
+      "Venice"
+    ],
+    "modes": [
+      "fly",
+      "train",
+      "drive",
+      "hike",
+      "train"
+    ],
+    "author": "Alex Demo"
+  },
+  "openingCode": "PA8FHC6",
+  "catalogCounts": {
+    "cities": {
+      "total": 8898,
+      "demo_seeded": 0,
+      "real_total": 8898,
+      "europe": 8599,
+      "oceania": 299,
+      "countries_europe": 51,
+      "countries_all": 74
+    },
+    "hikes": {
+      "total": 276,
+      "europe": 96,
+      "oceania": 180
+    },
+    "parks": {
+      "total": 336,
+      "europe": 65,
+      "oceania": 271
+    },
+    "pois": {
+      "total": 345,
+      "europe": 104,
+      "oceania": 241
+    },
+    "sources": [
+      "OpenStreetMap",
+      "Wikidata",
+      "GeoNames"
+    ],
+    "note": "Headline UI chip counts use the live Europe catalog (cities/hikes/parks/POIs). Demo-seeded Lucerne/Interlaken/Zermatt aliases are excluded from real_total."
+  },
+  "stills": [
+    {
+      "file": "still-landscape.png",
+      "bytes": 7268069
+    },
+    {
+      "file": "still-portrait.png",
+      "bytes": 1811807
+    }
+  ],
+  "reports": [
+    {
+      "profile": "landscape",
+      "mp4": "raw-landscape.mp4",
+      "clicksFile": "clicks-landscape.json",
+      "width": 3200,
+      "height": 2000,
+      "durationSec": 65.07,
+      "bytes": 4254779,
+      "videoSize": {
+        "width": 3200,
+        "height": 2000
+      },
+      "clickCount": 46,
+      "mintedCode": "4DX7HH7",
+      "skipped": [
+        "City detail / country dossier waits were shortened; some open checks may soft-fail"
+      ],
+      "timeCompression": {
+        "timeCompressedFromSec": 76.0,
+        "timeCompressionFactor": 1.169
+      }
+    },
+    {
+      "profile": "portrait",
+      "mp4": "raw-portrait.mp4",
+      "clicksFile": "clicks-portrait.json",
+      "width": 860,
+      "height": 1864,
+      "durationSec": 65.07,
+      "bytes": 3871636,
+      "videoSize": {
+        "width": 860,
+        "height": 1864
+      },
+      "clickCount": 42,
+      "mintedCode": "T55QJ69",
+      "skipped": [
+        "Mobile itinerary panel toggle not always visible; layers/search waits occasionally long before compression"
+      ],
+      "timeCompression": {
+        "timeCompressedFromSec": 219.27,
+        "timeCompressionFactor": 3.373
+      }
+    }
+  ],
+  "pwa": {
+    "previewUrl": "http://127.0.0.1:4173",
+    "serviceWorkerRegistersInDev": false,
+    "serviceWorkerRegistersInProduction": true,
+    "offlineShellWorks": true,
+    "manifestPresent": true,
+    "installableSignals": {
+      "name": "Trailthread",
+      "short_name": "Trailthread",
+      "display": "standalone",
+      "start_url": "/?source=pwa",
+      "icons": [
+        {
+          "src": "/favicon.svg",
+          "type": "image/svg+xml",
+          "sizes": "any"
+        }
+      ],
+      "theme_color": "#0f766e"
+    },
+    "recorded": true,
+    "skippedReason": null,
+    "file": "extra-pwa.mp4",
+    "bytes": 1238039,
+    "durationSec": 7.2,
+    "videoSize": {
+      "width": 860,
+      "height": 1864
+    }
+  },
+  "infrastructure": {
+    "hosting": {
+      "platform": "Vercel",
+      "evidence": [
+        "vercel.json framework=vite",
+        "api/*.js serverless handlers",
+        "rewrites for /api/*"
+      ],
+      "build": "npm run build \u2192 dist/",
+      "runtimeApis": [
+        "api/cities.js",
+        "api/hikes.js",
+        "api/parks.js",
+        "api/poi.js",
+        "api/country.js",
+        "api/journeys.js"
+      ],
+      "localDev": "Vite middleware plugins under server/ share api/_lib/handlers with production"
+    },
+    "dataStorage": {
+      "catalogs": "SQLite files under Trip/*/ loaded with sql.js (WASM) in api/_lib/sql-shared.js",
+      "journeyCodesProduction": "Upstash Redis via @upstash/redis when KV_REST_API_URL/TOKEN or UPSTASH_REDIS_REST_* are set (api/_lib/handlers/journeys.js)",
+      "journeyCodesDev": "JSON files under Trip/shared-journeys/ when Redis env vars are absent"
+    },
+    "pwa": {
+      "manifest": "manifest.webmanifest linked from index.html (name, short_name, display=standalone, start_url=/?source=pwa, SVG icon)",
+      "serviceWorkerFile": "service-worker.js \u2014 precaches app shell; stale-while-revalidate for GET /api and Trip assets; cache-first photos; network-only non-GET",
+      "registersInProduction": true,
+      "registersInDev": false,
+      "devNote": "app.js registerServiceWorker() unregisters all SWs when import.meta.env.DEV is true",
+      "offlineShellWorks": true,
+      "installableSignals": {
+        "name": "Trailthread",
+        "short_name": "Trailthread",
+        "display": "standalone",
+        "start_url": "/?source=pwa",
+        "icons": [
+          {
+            "src": "/favicon.svg",
+            "type": "image/svg+xml",
+            "sizes": "any"
+          }
+        ],
+        "theme_color": "#0f766e"
+      },
+      "testedAgainst": "http://127.0.0.1:4173",
+      "clip": "extra-pwa.mp4",
+      "clipSkippedReason": null
+    },
+    "phoneLayout": {
+      "breakpoints": {
+        "phone": "max-width 640px (phoneMq in app.js)",
+        "compactControls": "max-width 980px moves map controls into #mobileControlsSheet"
+      },
+      "chrome": "#mobileBottomNav (Map / Explore / Journeys / Saved / Layers) shown at \u2264640px; layers open a bottom sheet; journey panel becomes a bottom sheet with expand/collapse",
+      "evidence": [
+        "styles.css .mobile-bottom-nav @media (max-width: 640px)",
+        "app.js phoneMq / mobileQuery"
+      ]
+    }
+  },
+  "didNotWork": [
+    "Landscape city-detail close previously hung (~40s) \u2014 mitigated with DOM close; soft-fail possible",
+    "Phone raw capture was ~219s due to mobile overlay/search waits; time-compressed to ~65s (click timestamps scaled)",
+    "Service worker does not register in Vite DEV (by design); PWA clip recorded against vite preview production build"
+  ]
+}
